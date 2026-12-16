@@ -1,0 +1,69 @@
+export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'
+
+export interface Point {
+  x: number
+  y: number
+}
+
+export interface WorldInfo {
+  chunkSize: number
+  widthChunks: number
+  heightChunks: number
+  viewRadius: number
+  dailyColorMoves: number
+}
+
+export interface PlayerInfo {
+  id: string
+  name: string
+  colorIndex: number
+  x: number
+  y: number
+}
+
+export interface MyPlayer extends PlayerInfo {
+  crystals: number
+  colorMovesLeft: number
+  token?: string | null
+}
+
+export interface ChunkData {
+  cx: number
+  cy: number
+  /** 1024바이트 칸 데이터(Base64) */
+  cells: string
+  crystals: Point[]
+  players: PlayerInfo[]
+  lastEventId: number
+}
+
+export interface CellChange {
+  x: number
+  y: number
+  cell: number
+}
+
+export interface MoveResult {
+  from: Point
+  to: Point
+  collected: Point[]
+  changedCells: CellChange[]
+  me: MyPlayer
+  eventId: number
+}
+
+export interface PlayerMovedEvent {
+  id: string
+  name: string
+  colorIndex: number
+  from: Point
+  to: Point
+  collected: Point[]
+}
+
+export interface BlockMovedEvent {
+  by: string
+  from: Point
+  to: Point
+  cell: number
+}
