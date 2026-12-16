@@ -1,0 +1,13 @@
+# 서버 전용 덧씌우기. CD 가 docker-compose.yml 과 함께 쓴다.
+# 프론트 컨테이너를 공용 리버스 프록시(~/sublumen/proxy)의 외부 네트워크 `web` 에 붙이면,
+# 프록시 nginx 가 컨테이너 이름 aether-labens-frontend 로 찾아온다. 백엔드는 web 에 붙이지 않는다.
+services:
+  frontend:
+    ports: !reset []
+    networks:
+      - default
+      - web
+
+networks:
+  web:
+    external: true

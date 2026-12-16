@@ -70,8 +70,8 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
-          source: docker-compose.yml
-          target: ${{ vars.DEPLOY_PATH || '~/aether-labens' }}
+          source: docker-compose.yml,deploy/docker-compose.server.yml
+          target: ${{ vars.DEPLOY_PATH || '~/sublumen/aether-labens' }}
       - name: Pull and restart
         uses: appleboy/ssh-action@v1
         env:
@@ -80,19 +80,19 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '~/aether-labens' }}
-          HTTP_PORT: ${{ vars.HTTP_PORT || '80' }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '~/sublumen/aether-labens' }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
-          envs: BACKEND_IMAGE,FRONTEND_IMAGE,IMAGE_TAG,GHCR_USER,GHCR_TOKEN,DEPLOY_PATH,HTTP_PORT
+          envs: BACKEND_IMAGE,FRONTEND_IMAGE,IMAGE_TAG,GHCR_USER,GHCR_TOKEN,DEPLOY_PATH
           script: |
             set -e
             cd "$(eval echo "$DEPLOY_PATH")"
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-            export BACKEND_IMAGE FRONTEND_IMAGE IMAGE_TAG HTTP_PORT
-            docker compose pull
-            docker compose up -d --remove-orphans
+            export BACKEND_IMAGE FRONTEND_IMAGE IMAGE_TAG
+            COMPOSE="docker compose -p aether-labens -f docker-compose.yml -f deploy/docker-compose.server.yml"
+            $COMPOSE pull
+            $COMPOSE up -d --remove-orphans
             docker image prune -f
