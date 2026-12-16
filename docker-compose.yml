@@ -1,9 +1,10 @@
 # 로컬에서 한 번에 띄우기: docker compose up --build  →  http://localhost:8000
-# 서버 배포에서는 CD 가 IMAGE_TAG 와 레지스트리 이미지를 넣어 같은 파일을 쓴다.
+# 서버에서는 CD 가 deploy/docker-compose.server.yml 을 겹쳐 써서, 프론트를 공용 리버스 프록시 네트워크(web)에 붙인다.
 services:
   backend:
     image: ${BACKEND_IMAGE:-aether-labens-backend}:${IMAGE_TAG:-local}
     build: ./backend
+    container_name: aether-labens-backend
     restart: unless-stopped
     environment:
       GAME_WORLD_SEED: ${GAME_WORLD_SEED:-20261216}
@@ -12,8 +13,12 @@ services:
   frontend:
     image: ${FRONTEND_IMAGE:-aether-labens-frontend}:${IMAGE_TAG:-local}
     build: ./frontend
+    container_name: aether-labens-frontend
     restart: unless-stopped
+    environment:
+      # 'backend' 같은 짧은 이름은 공용 네트워크의 다른 서비스와 겹칠 수 있어 컨테이너 이름으로 찾는다
+      BACKEND_URL: http://aether-labens-backend:8080
     depends_on:
       - backend
     ports:
-      - "${HTTP_PORT:-8000}:80"
+      - "127.0.0.1:${HTTP_PORT:-8000}:80"

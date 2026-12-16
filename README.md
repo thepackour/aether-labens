@@ -139,7 +139,7 @@ bit:  7 6 5 4 | 3 2 1 0
 | 실시간 | SSE | 서버 → 클라이언트 단방향으로 충분하다고 판단 |
 | 앱 출시 | Capacitor | 웹 코드를 그대로 감싸는 방식 (React Native는 쓰지 않음) |
 | DB | 미정 (예: MySQL) | 청크당 한 행, 칸 데이터는 1024바이트 BLOB |
-| 배포 | Docker 이미지(GHCR) + docker compose | 배포할 서버는 미정 |
+| 배포 | Docker 이미지(GHCR) + docker compose, 공용 리버스 프록시(nginx + certbot) | https://aether-labens.sublumen.xyz |
 
 ## 개발 환경과 실행
 
@@ -213,7 +213,28 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 - 프론트 이미지는 nginx 가 정적 파일을 서빙하고 `/api` 를 백엔드로 넘깁니다(SSE 는 버퍼링 끔).
 - 서버 배포 단계는 저장소 변수 `DEPLOY_ENABLED=true` 를 넣기 전까지 건너뜁니다. 필요한 값:
   - Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, (선택) `DEPLOY_PORT`
-  - Variables: `DEPLOY_ENABLED`, (선택) `DEPLOY_PATH`(기본 `~/aether-labens`), `HTTP_PORT`(기본 80)
+  - Variables: `DEPLOY_ENABLED`, (선택) `DEPLOY_PATH`(기본 `~/sublumen/aether-labens`)
+
+### 서버 배포 (aether-labens.sublumen.xyz)
+
+서버에는 공용 리버스 프록시(`~/sublumen/proxy`, nginx + certbot 컨테이너)가 이미 있고, 외부 Docker 네트워크 `web` 에 붙은 컨테이너를 이름으로 찾아갑니다.
+CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compose.yml` + `deploy/docker-compose.server.yml` 로 띄웁니다.
+이때 프론트 컨테이너(`aether-labens-frontend`)만 `web` 에 붙고, 백엔드는 게임 전용 네트워크에만 있습니다.
+
+처음 한 번만 프록시에 도메인을 추가합니다.
+
+1. DNS 에 `aether-labens.sublumen.xyz` A 레코드를 서버 IP 로 추가합니다.
+2. 인증서 발급용으로, `deploy/nginx/aether-labens.sublumen.xyz.conf` 에서 **첫 번째(80) server 블록만** `~/sublumen/proxy/nginx/conf.d/aether-labens.sublumen.xyz.conf` 로 넣고 reload 합니다.
+   ```bash
+   cd ~/sublumen/proxy
+   docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload
+   ```
+3. 인증서를 받습니다.
+   ```bash
+   docker compose run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot \
+     -d aether-labens.sublumen.xyz --agree-tos -m <이메일> --no-eff-email
+   ```
+4. conf 파일을 저장소의 전체 내용(HTTPS server 블록 포함)으로 바꾸고 다시 reload 합니다. 이후 갱신은 기존 certbot 컨테이너가 알아서 합니다.
 
 ## 후순위 기능
 
