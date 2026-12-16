@@ -1,0 +1,322 @@
+import { api, ApiError } from '../api/client'
+import { GameStream } from '../api/stream'
+import type {
+  BlockMovedEvent,
+  CellChange,
+  Direction,
+  MyPlayer,
+  PlayerInfo,
+  PlayerMovedEvent,
+  Point,
+  WorldInfo,
+} from '../api/types'
+import { CellType, cellType } from './cell'
+import { ChunkStore, chunkKey } from './ChunkStore'
+import { GameScene } from './GameScene'
+import { bindInput } from './input'
+
+export interface HudState {
+  me: MyPlayer | null
+  world: WorldInfo | null
+  connection: 'connecting' | 'open' | 'reconnecting' | 'closed'
+  selectedBlock: Point | null
+  nearbyPlayers: number
+  message: string | null
+}
+
+/**
+ * 게임 한 판을 굴린다: API·SSE 로 받은 상태를 ChunkStore 에 넣고 GameScene 으로 그린다.
+ * 클라이언트는 방향만 보내고, 서버가 계산한 결과를 그대로 그린다.
+ */
+export class GameController {
+  private store!: ChunkStore
+  private scene!: GameScene
+  private stream: GameStream | null = null
+  private unbindInput: (() => void) | null = null
+  private me: MyPlayer | null = null
+  private world: WorldInfo | null = null
+  private busy = false
+  private queued: Direction | null = null
+  private selected: Point | null = null
+  private loadingChunks = new Set<string>()
+  private messageTimer: number | undefined
+  private hud: HudState = {
+    me: null,
+    world: null,
+    connection: 'connecting',
+    selectedBlock: null,
+    nearbyPlayers: 0,
+    message: null,
+  }
+
+  constructor(
+    private readonly token: string,
+    private readonly onHud: (state: HudState) => void,
+    private readonly onSessionLost: () => void,
+  ) {}
+
+  async start(host: HTMLElement) {
+    this.world = await api.world()
+    this.store = new ChunkStore(this.world.chunkSize)
+    this.scene = new GameScene(this.store)
+    await this.scene.init(host)
+    this.scene.setViewRadius(this.world.viewRadius)
+    this.updateHud({ world: this.world })
+
+    this.unbindInput = bindInput(this.scene.canvas, {
+      direction: (d) => this.onDirection(d),
+      tap: (x, y) => this.onTap(x, y),
+      cancel: () => this.select(null),
+    })
+
+    this.stream = new GameStream(
+      this.token,
+      (type, id, data) => this.onEvent(type, id, data),
+      (status) => this.onStreamStatus(status),
+    )
+    this.stream.open()
+  }
+
+  stop() {
+    this.stream?.close()
+    this.unbindInput?.()
+    this.scene?.destroy()
+    window.clearTimeout(this.messageTimer)
+  }
+
+  // ------------------------------------------------------------ 동기화
+
+  /** 처음 연결했거나, 너무 오래 끊겨서 통째로 다시 받아야 할 때. */
+  private async resync() {
+    try {
+      this.me = await api.me()
+    } catch (e) {
+      this.handleError(e)
+      return
+    }
+    this.scene.setMe(this.me.id)
+    this.store.clear()
+    this.store.players.set(this.me.id, this.toInfo(this.me))
+    this.scene.syncPlayers()
+    this.updateHud({ me: this.me })
+    await this.ensureChunksAround(this.me, true)
+  }
+
+  /** 내 주변 3x3 청크를 받아 두고, 멀어진 청크는 버린다. */
+  private async ensureChunksAround(p: Point, force = false) {
+    if (!this.world) return
+    const [mcx, mcy] = this.store.chunkOf(p.x, p.y)
+    for (const chunk of [...this.store.chunks.values()]) {
+      if (Math.abs(chunk.cx - mcx) > 2 || Math.abs(chunk.cy - mcy) > 2) {
+        this.store.removeChunk(chunk.cx, chunk.cy)
+        this.scene.removeChunkView(chunk.cx, chunk.cy)
+      }
+    }
+    const loads: Promise<void>[] = []
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = mcx + dx
+        const cy = mcy + dy
+        if (cx < 0 || cy < 0 || cx >= this.world.widthChunks || cy >= this.world.heightChunks) continue
+        const key = chunkKey(cx, cy)
+        if ((!force && this.store.hasChunk(cx, cy)) || this.loadingChunks.has(key)) continue
+        this.loadingChunks.add(key)
+        loads.push(
+          api
+            .chunk(cx, cy)
+            .then((data) => {
+              this.store.putChunk(data)
+              this.scene.renderChunkAndNeighbors(cx, cy)
+            })
+            .finally(() => this.loadingChunks.delete(key)),
+        )
+      }
+    }
+    await Promise.allSettled(loads)
+    this.dropFarPlayers()
+    this.scene.syncCrystals()
+    this.scene.syncPlayers()
+    this.updateHud({})
+  }
+
+  private dropFarPlayers() {
+    if (!this.me) return
+    const [mcx, mcy] = this.store.chunkOf(this.me.x, this.me.y)
+    for (const p of [...this.store.players.values()]) {
+      if (p.id === this.me.id) continue
+      const [cx, cy] = this.store.chunkOf(p.x, p.y)
+      if (Math.abs(cx - mcx) > 2 || Math.abs(cy - mcy) > 2) this.store.players.delete(p.id)
+    }
+  }
+
+  private onEvent(type: string, id: number, data: unknown) {
+    switch (type) {
+      case 'hello':
+      case 'resync':
+        void this.resync()
+        return
+      case 'player-joined': {
+        const p = data as PlayerInfo
+        this.store.players.set(p.id, p)
+        if (this.me && p.id === this.me.id) {
+          this.me = { ...this.me, x: p.x, y: p.y }
+        }
+        this.scene.syncPlayers()
+        break
+      }
+      case 'player-left': {
+        const { id: playerId } = data as { id: string }
+        if (playerId !== this.me?.id) this.store.players.delete(playerId)
+        this.scene.syncPlayers()
+        break
+      }
+      case 'player-moved': {
+        const e = data as PlayerMovedEvent
+        if (e.id === this.me?.id) return // 내 이동은 응답으로 이미 그렸다
+        for (const c of e.collected) this.store.takeCrystal(c.x, c.y)
+        this.scene.syncCrystals()
+        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, x: e.from.x, y: e.from.y }
+        if (!this.store.players.has(e.id)) {
+          this.store.players.set(e.id, info)
+          this.scene.syncPlayers()
+        }
+        this.store.players.set(e.id, { ...info, x: e.to.x, y: e.to.y })
+        this.scene.animateMove(e.id, e.from, e.to)
+        break
+      }
+      case 'cell-changed': {
+        const c = data as CellChange
+        if (this.store.isStale(c, id)) return
+        this.applyCell(c)
+        break
+      }
+      case 'block-moved': {
+        const e = data as BlockMovedEvent
+        if (!this.store.isStale(e.from, id)) this.applyCell({ ...e.from, cell: 0 })
+        if (!this.store.isStale(e.to, id)) this.applyCell({ ...e.to, cell: e.cell })
+        break
+      }
+    }
+    this.updateHud({})
+  }
+
+  private applyCell(c: CellChange) {
+    if (this.store.setCell(c.x, c.y, c.cell)) this.scene.cellChanged(c.x, c.y)
+    if (this.selected && this.selected.x === c.x && this.selected.y === c.y && cellType(c.cell) !== CellType.COLOR) {
+      this.select(null)
+    }
+  }
+
+  private onStreamStatus(status: 'open' | 'reconnecting' | 'closed') {
+    this.updateHud({ connection: status })
+    if (status === 'closed') {
+      // 서버가 연결을 거절했다. 서버가 다시 켜져서 플레이어가 사라졌을 수 있다.
+      api
+        .me()
+        .then(() => window.setTimeout(() => this.stream?.open(), 1500))
+        .catch((e) => this.handleError(e))
+    }
+  }
+
+  // ------------------------------------------------------------ 입력
+
+  private onDirection(direction: Direction) {
+    if (!this.me) return
+    if (this.busy) {
+      this.queued = direction // 미끄러지는 중이면 다음 입력 하나만 기억해 둔다
+      return
+    }
+    this.busy = true
+    const action = this.selected ? this.moveBlock(this.selected, direction) : this.movePlayer(direction)
+    action.finally(() => {
+      this.busy = false
+      const next = this.queued
+      this.queued = null
+      if (next) this.onDirection(next)
+    })
+  }
+
+  private async movePlayer(direction: Direction) {
+    try {
+      const result = await api.movePlayer(direction)
+      for (const c of result.collected) this.store.takeCrystal(c.x, c.y)
+      for (const c of result.changedCells) this.applyCell(c)
+      this.me = result.me
+      const info = this.store.players.get(result.me.id)
+      if (info) this.store.players.set(info.id, { ...info, x: result.to.x, y: result.to.y })
+      if (result.collected.length) this.toast(`에테르 결정 +${result.collected.length}`)
+      this.updateHud({ me: this.me })
+      await new Promise<void>((resolve) => this.scene.animateMove(result.me.id, result.from, result.to, resolve))
+      this.scene.syncCrystals()
+      this.scene.syncPlayers()
+      void this.ensureChunksAround(result.to)
+    } catch (e) {
+      this.handleError(e)
+    }
+  }
+
+  private async moveBlock(block: Point, direction: Direction) {
+    try {
+      const result = await api.moveBlock(block.x, block.y, direction)
+      for (const c of result.changedCells) this.applyCell(c)
+      this.me = result.me
+      const moved = result.from.x !== result.to.x || result.from.y !== result.to.y
+      this.select(moved ? result.to : block)
+      this.updateHud({ me: this.me })
+    } catch (e) {
+      this.handleError(e)
+    }
+  }
+
+  private onTap(sx: number, sy: number) {
+    const cell = this.scene.screenToCell(sx, sy)
+    const value = this.store.getCell(cell.x, cell.y)
+    if (value !== undefined && cellType(value) === CellType.COLOR) {
+      const same = this.selected && this.selected.x === cell.x && this.selected.y === cell.y
+      this.select(same ? null : cell)
+    } else {
+      this.select(null)
+    }
+  }
+
+  private select(p: Point | null) {
+    this.selected = p
+    this.scene.setSelection(p)
+    this.updateHud({ selectedBlock: p })
+  }
+
+  // ------------------------------------------------------------ 기타
+
+  private handleError(e: unknown) {
+    if (e instanceof ApiError) {
+      if (e.status === 401) {
+        this.onSessionLost()
+        return
+      }
+      if (e.code === 'PLAYER_OFFLINE') this.stream?.open()
+      this.toast(e.message)
+      return
+    }
+    this.toast('서버에 연결할 수 없습니다.')
+  }
+
+  private toast(message: string) {
+    window.clearTimeout(this.messageTimer)
+    this.updateHud({ message })
+    this.messageTimer = window.setTimeout(() => this.updateHud({ message: null }), 2200)
+  }
+
+  private toInfo(me: MyPlayer): PlayerInfo {
+    return { id: me.id, name: me.name, colorIndex: me.colorIndex, x: me.x, y: me.y }
+  }
+
+  private updateHud(patch: Partial<HudState>) {
+    this.hud = {
+      ...this.hud,
+      ...patch,
+      me: patch.me ?? this.me ?? this.hud.me,
+      nearbyPlayers: this.store ? Math.max(0, this.store.players.size - 1) : 0,
+    }
+    this.onHud(this.hud)
+  }
+}

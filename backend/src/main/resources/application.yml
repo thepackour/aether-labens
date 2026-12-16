@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: aether-labens
+  mvc:
+    async:
+      request-timeout: -1
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+game:
+  world-seed: ${GAME_WORLD_SEED:20261216}
+  width-chunks: ${GAME_WIDTH_CHUNKS:3}
+  height-chunks: ${GAME_HEIGHT_CHUNKS:3}
+  view-radius: 10
+  daily-color-moves: ${GAME_DAILY_COLOR_MOVES:10}
+  daily-crystals: ${GAME_DAILY_CRYSTALS:150}
+  timezone: Asia/Seoul
+  # 프론트엔드를 다른 도메인에서 띄울 때만 필요하다. 예: https://aether.example.com
+  allowed-origins: ${GAME_ALLOWED_ORIGINS:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

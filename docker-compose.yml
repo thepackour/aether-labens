@@ -1,0 +1,19 @@
+# 로컬에서 한 번에 띄우기: docker compose up --build  →  http://localhost:8000
+# 서버 배포에서는 CD 가 IMAGE_TAG 와 레지스트리 이미지를 넣어 같은 파일을 쓴다.
+services:
+  backend:
+    image: ${BACKEND_IMAGE:-aether-labens-backend}:${IMAGE_TAG:-local}
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      GAME_WORLD_SEED: ${GAME_WORLD_SEED:-20261216}
+      GAME_ALLOWED_ORIGINS: ${GAME_ALLOWED_ORIGINS:-}
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-aether-labens-frontend}:${IMAGE_TAG:-local}
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${HTTP_PORT:-8000}:80"
