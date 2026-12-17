@@ -4,12 +4,12 @@ export const Palette = {
   nebula: [0x2a0f5c, 0x0f2a5c, 0x4a0f4a],
   star: 0xd8d0ff,
   wallFill: 0x110826,
-  wallNeon: [0x3ef0ff, 0x3ef0ff, 0x7a5cff, 0x3ef0ff],
+  /** 벽 네온은 흰색으로 그리고, 무지개 빛은 wallTint 필터가 얹는다 */
+  wallNeon: [0xffffff, 0xffffff, 0xf2f0ff, 0xffffff],
   crackedCore: 0x1a0f33,
   glitchRed: 0xff2a6d,
   glitchCyan: 0x2af0ff,
   crystal: 0xc7a6ff,
-  trail: 0xffffff,
   /** 색상 블록 색 번호 0~5 */
   blocks: [0xff4fd8, 0x3ef0ff, 0xffd84f, 0x6bff8f, 0xff8a3e, 0x9a7aff],
   /** 플레이어 색 번호 0~7 */
