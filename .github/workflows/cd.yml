@@ -53,10 +53,23 @@ jobs:
     name: Deploy to server
     needs: images
     runs-on: ubuntu-latest
-    # 배포 서버 정보(DEPLOY_HOST 등)를 저장소 Secrets 에 넣기 전까지는 이 단계를 건너뛴다
-    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
     environment: production
     steps:
+      # 서버 정보가 없으면 조용히 건너뛰지 않고, 무엇이 빠졌는지 알려 주며 실패한다
+      - name: Check deploy secrets
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          missing=""
+          [ -n "$DEPLOY_HOST" ] || missing="$missing DEPLOY_HOST"
+          [ -n "$DEPLOY_USER" ] || missing="$missing DEPLOY_USER"
+          [ -n "$DEPLOY_SSH_KEY" ] || missing="$missing DEPLOY_SSH_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::배포용 Secrets 가 없습니다:$missing (Settings → Secrets and variables → Actions 또는 production environment)"
+            exit 1
+          fi
       - uses: actions/checkout@v7
       - name: Image names
         id: name
