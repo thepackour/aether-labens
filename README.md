@@ -138,7 +138,7 @@ bit:  7 6 5 4 | 3 2 1 0
 | 게임 화면 | PixiJS 같은 Canvas/WebGL 렌더러 | 타일 맵 렌더링, 미끄러짐 애니메이션, 네온·글리치 효과 |
 | 실시간 | SSE | 서버 → 클라이언트 단방향으로 충분하다고 판단 |
 | 앱 출시 | Capacitor | 웹 코드를 그대로 감싸는 방식 (React Native는 쓰지 않음) |
-| DB | 미정 (예: MySQL) | 청크당 한 행, 칸 데이터는 1024바이트 BLOB |
+| DB | MySQL 8.4 (서버 compose 안의 컨테이너) | 청크당 한 행, 칸 데이터는 1024바이트 BLOB. 로컬은 H2 파일 DB |
 | 배포 | Docker 이미지(GHCR) + docker compose, 공용 리버스 프록시(nginx + certbot) | https://aether-labens.sublumen.xyz |
 
 ## 개발 환경과 실행
@@ -156,17 +156,20 @@ aether-labens/
 ```
 com.aetherlabens
 ├── domain
-│   ├── world      맵·청크·칸 인코딩, 고정 맵 생성, 단일 명령 큐(WorldCommandQueue)
+│   ├── world      맵·청크·칸 인코딩, 고정 맵 생성(DB 에 없는 청크만), 단일 명령 큐(WorldCommandQueue)
 │   ├── player     플레이어 생성·인증(토큰)·접속 상태
 │   ├── movement   미끄러짐 계산(Slider), 플레이어 이동, 색상 블록 이동
 │   ├── crystal    재화(에테르 결정) 위치, 매일 0시 재생성
 │   └── realtime   SSE 스트림, 이벤트 ID·재전송 버퍼
-└── global         설정(GameProperties, CORS), 인증 리졸버, 공통 예외
+└── global         설정(GameProperties, CORS), 인증 리졸버, 공통 예외, 주기 저장(SnapshotScheduler)
 ```
 
-각 도메인은 `api`(컨트롤러) / `application`(서비스) / `domain`(모델) / `dto` 로 나눕니다.
+각 도메인은 `api`(컨트롤러) / `application`(서비스) / `domain`(모델) / `dto` / `infrastructure`(DB 접근) 로 나눕니다.
 맵을 바꾸는 모든 명령은 `WorldCommandQueue` 한 스레드에서 순서대로 처리됩니다.
-DB가 정해지기 전이라 지금은 플레이어·맵을 메모리에 들고 있고, 서버를 다시 켜면 초기화됩니다.
+
+**저장 방식(write-behind)**: 게임 중에는 메모리 상태가 기준이고, `SnapshotScheduler` 가 3초마다 바뀐 청크·플레이어·재화만 DB 에 씁니다.
+서버가 내려갈 때도 한 번 더 저장하고, 켜질 때 DB 에서 맵·플레이어·재화를 불러옵니다. 갑자기 죽으면 마지막 몇 초 변경은 잃을 수 있습니다.
+스키마는 Flyway(`backend/src/main/resources/db/migration`)로 관리하고, 플레이어 토큰은 SHA-256 해시로만 저장합니다.
 
 ### API (초기 버전)
 
@@ -204,6 +207,9 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 | `GAME_DAILY_COLOR_MOVES` | `10` | 색상 블록 이동 일일 횟수 |
 | `GAME_DAILY_CRYSTALS` | `150` | 매일 뿌리는 재화 수 |
 | `GAME_ALLOWED_ORIGINS` | (없음) | 프론트를 다른 도메인에서 띄울 때 CORS 허용 주소 |
+| `DB_URL` | H2 파일 DB(`./data`) | 예: `jdbc:mysql://aether-labens-mysql:3306/aether_labens` |
+| `DB_USERNAME` / `DB_PASSWORD` | `sa` / (없음) | compose 에서는 `aether` / `DB_PASSWORD` |
+| `GAME_SNAPSHOT_INTERVAL_MS` | `3000` | 바뀐 상태를 DB 에 쓰는 주기 |
 | `VITE_API_BASE` | (없음) | 프론트 빌드 시 API 주소. 비우면 같은 도메인의 `/api` |
 
 ## CI/CD
@@ -212,7 +218,7 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 - **CD** (`cd.yml`): `main` 에 머지되면 CI 를 다시 돌린 뒤, 백엔드·프론트 Docker 이미지를 GHCR(`ghcr.io/<owner>/aether-labens-backend`, `-frontend`)에 올리고, 서버에 SSH 로 접속해 `docker compose pull && up -d` 로 배포합니다.
 - 프론트 이미지는 nginx 가 정적 파일을 서빙하고 `/api` 를 백엔드로 넘깁니다(SSE 는 버퍼링 끔).
 - 서버 배포에 필요한 값(저장소 Secrets 또는 `production` environment Secrets). 없으면 배포 단계가 무엇이 빠졌는지 알려 주며 실패합니다.
-  - Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, (선택) `DEPLOY_PORT`
+  - Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DB_PASSWORD`, (선택) `DEPLOY_PORT`
   - Variables: (선택) `DEPLOY_PATH`(기본 `~/sublumen/aether-labens`)
 
 ### 서버 배포 (aether-labens.sublumen.xyz)
@@ -236,6 +242,18 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
    ```
 4. conf 파일을 저장소의 전체 내용(HTTPS server 블록 포함)으로 바꾸고 다시 reload 합니다. 이후 갱신은 기존 certbot 컨테이너가 알아서 합니다.
 
+### DB (서버)
+
+MySQL 은 게임 compose 안의 `aether-labens-mysql` 컨테이너로 돌고, 데이터는 Docker 볼륨 `aether-labens_mysql-data` 에 남습니다.
+`web` 네트워크에는 붙지 않아 밖에서는 접속되지 않습니다.
+
+- `DB_PASSWORD` 는 **볼륨이 처음 만들어질 때만** 적용됩니다. 나중에 바꾸려면 DB 안에서 `ALTER USER` 로 같이 바꿔야 합니다.
+- 백업 예시(서버에서):
+  ```bash
+  docker exec aether-labens-mysql sh -c 'mysqldump -u aether -p"$MYSQL_PASSWORD" aether_labens' \
+    | gzip > ~/backup/aether-labens-$(date +%F).sql.gz
+  ```
+
 ## 후순위 기능
 
 핵심 플레이가 완성된 뒤에 검토할 기능입니다.
@@ -255,7 +273,7 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
 - [x] 금 간 블록, 색상 블록
 - [x] 재화 (매일 0시 재생성)
 - [ ] 아이템
-- [ ] DB 저장 (지금은 메모리)
+- [x] DB 저장 (MySQL, 주기 저장)
 - [ ] 배포 서버 연결
 - [ ] 일일 횟수 규칙과 데일리 챌린지
 - [ ] 맵 확장 / 자동 생성

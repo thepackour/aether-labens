@@ -9,10 +9,13 @@ import com.aetherlabens.domain.world.domain.CellType;
 import com.aetherlabens.domain.world.domain.Point;
 import com.aetherlabens.domain.world.domain.World;
 import com.aetherlabens.global.config.GameProperties;
+import com.aetherlabens.domain.crystal.infrastructure.CrystalJdbcRepository;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -28,10 +31,13 @@ public class CrystalService {
     private final WorldCommandQueue queue;
     private final EventBroadcaster broadcaster;
     private final GameProperties properties;
+    private final CrystalJdbcRepository crystalRepository;
     private final Random random = new Random();
 
     public CrystalService(CrystalField crystals, World world, PlayerRepository players,
-                          WorldCommandQueue queue, EventBroadcaster broadcaster, GameProperties properties) {
+                          WorldCommandQueue queue, EventBroadcaster broadcaster, GameProperties properties,
+                          CrystalJdbcRepository crystalRepository) {
+        this.crystalRepository = crystalRepository;
         this.crystals = crystals;
         this.world = world;
         this.players = players;
@@ -41,8 +47,14 @@ public class CrystalService {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Order(1)
     public void spawnOnStartup() {
-        respawn(false);
+        List<Point> saved = crystalRepository.findAll();
+        if (saved.isEmpty()) {
+            respawn(false);
+        } else {
+            queue.run(() -> crystals.load(saved));
+        }
     }
 
     @Scheduled(cron = "0 0 0 * * *", zone = "${game.timezone:Asia/Seoul}")

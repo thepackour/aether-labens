@@ -1,5 +1,7 @@
 package com.aetherlabens.domain.world.domain;
 
+import java.util.List;
+
 /**
  * 청크로 나뉜 하나의 공유 맵. 변경은 WorldCommandQueue 스레드에서만 한다.
  */
@@ -46,6 +48,18 @@ public final class World {
 
     public Chunk chunk(int cx, int cy) {
         return chunks[cy * widthChunks + cx];
+    }
+
+    /** DB 에서 불러온 청크로 바꿔 끼운다. */
+    public void putChunk(Chunk chunk) {
+        if (!hasChunk(chunk.cx(), chunk.cy())) {
+            throw new IllegalArgumentException("맵 밖의 청크입니다: " + chunk.cx() + "," + chunk.cy());
+        }
+        chunks[chunk.cy() * widthChunks + chunk.cx()] = chunk;
+    }
+
+    public List<Chunk> chunks() {
+        return List.of(chunks);
     }
 
     public byte get(int x, int y) {
