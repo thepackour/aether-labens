@@ -6,11 +6,13 @@ import java.time.LocalDate;
 /**
  * 플레이어. 상태 변경은 WorldCommandQueue 스레드에서만 하고,
  * 다른 스레드(SSE 필터 등)는 volatile 필드를 읽기만 한다.
+ * 저장할 값이 바뀌면 dirty 가 켜지고, 주기적인 스냅샷 저장이 DB 에 쓴다.
  */
 public class Player {
 
     private final String id;
-    private final String token;
+    /** 토큰 원문은 저장하지 않고 SHA-256 해시만 둔다. */
+    private final String tokenHash;
     private final String name;
     private final int colorIndex;
 
@@ -19,21 +21,32 @@ public class Player {
     private volatile int colorMovesUsed;
     private volatile LocalDate colorMovesDate;
     private volatile int connections;
+    private volatile boolean dirty;
 
-    public Player(String id, String token, String name, int colorIndex, Point position) {
+    public Player(String id, String tokenHash, String name, int colorIndex, Point position) {
+        this(id, tokenHash, name, colorIndex, position, 0, 0, null);
+        this.dirty = true;
+    }
+
+    /** DB 에서 불러올 때. */
+    public Player(String id, String tokenHash, String name, int colorIndex, Point position,
+                  int crystals, int colorMovesUsed, LocalDate colorMovesDate) {
         this.id = id;
-        this.token = token;
+        this.tokenHash = tokenHash;
         this.name = name;
         this.colorIndex = colorIndex;
         this.position = position;
+        this.crystals = crystals;
+        this.colorMovesUsed = colorMovesUsed;
+        this.colorMovesDate = colorMovesDate;
     }
 
     public String id() {
         return id;
     }
 
-    public String token() {
-        return token;
+    public String tokenHash() {
+        return tokenHash;
     }
 
     public String name() {
@@ -49,7 +62,10 @@ public class Player {
     }
 
     public void moveTo(Point position) {
-        this.position = position;
+        if (!position.equals(this.position)) {
+            this.position = position;
+            dirty = true;
+        }
     }
 
     public int crystals() {
@@ -57,7 +73,18 @@ public class Player {
     }
 
     public void addCrystals(int amount) {
-        this.crystals += amount;
+        if (amount != 0) {
+            this.crystals += amount;
+            dirty = true;
+        }
+    }
+
+    public int colorMovesUsed() {
+        return colorMovesUsed;
+    }
+
+    public LocalDate colorMovesDate() {
+        return colorMovesDate;
     }
 
     public boolean isOnline() {
@@ -93,5 +120,17 @@ public class Player {
             colorMovesUsed = 0;
         }
         colorMovesUsed++;
+        dirty = true;
+    }
+
+    public void markDirty() {
+        dirty = true;
+    }
+
+    /** 저장할 변경이 있었는지 확인하고 표시를 지운다. */
+    public boolean takeDirty() {
+        boolean was = dirty;
+        dirty = false;
+        return was;
     }
 }

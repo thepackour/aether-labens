@@ -14,7 +14,9 @@ public interface PlayerRepository {
 
     Optional<Player> findById(String id);
 
-    Optional<Player> findByToken(String token);
+    Optional<Player> findByTokenHash(String tokenHash);
+
+    Collection<Player> findAll();
 
     Collection<Player> findOnline();
 

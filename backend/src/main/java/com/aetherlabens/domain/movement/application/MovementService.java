@@ -85,7 +85,7 @@ public class MovementService {
             GameEvent event = broadcaster.publish(EventType.PLAYER_MOVED, data, points);
 
             return new MoveResponse(from, result.end(), collected, changed,
-                    playerService.toMyResponse(player, false), event.id());
+                    playerService.toMyResponse(player, null), event.id());
         });
     }
 
@@ -111,7 +111,7 @@ public class MovementService {
             if (!result.moved() && !hitsCracked) {
                 // 꼼짝도 안 하면 횟수를 쓰지 않는다
                 return new MoveResponse(block, block, List.of(), List.of(),
-                        playerService.toMyResponse(player, false), broadcaster.lastEventId());
+                        playerService.toMyResponse(player, null), broadcaster.lastEventId());
             }
             player.useColorMove(today);
 
@@ -132,7 +132,7 @@ public class MovementService {
             changed.addAll(applyHit(result.hit()));
 
             return new MoveResponse(block, result.end(), List.of(), changed,
-                    playerService.toMyResponse(player, false), eventId);
+                    playerService.toMyResponse(player, null), eventId);
         });
     }
 

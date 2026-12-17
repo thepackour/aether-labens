@@ -1,6 +1,25 @@
 # 로컬에서 한 번에 띄우기: docker compose up --build  →  http://localhost:8000
 # 서버에서는 CD 가 deploy/docker-compose.server.yml 을 겹쳐 써서, 프론트를 공용 리버스 프록시 네트워크(web)에 붙인다.
 services:
+  mysql:
+    image: mysql:8.4
+    container_name: aether-labens-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: aether_labens
+      MYSQL_USER: aether
+      MYSQL_PASSWORD: ${DB_PASSWORD:-aether-local}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u aether -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
   backend:
     image: ${BACKEND_IMAGE:-aether-labens-backend}:${IMAGE_TAG:-local}
     build: ./backend
@@ -9,6 +28,12 @@ services:
     environment:
       GAME_WORLD_SEED: ${GAME_WORLD_SEED:-20261216}
       GAME_ALLOWED_ORIGINS: ${GAME_ALLOWED_ORIGINS:-}
+      DB_URL: jdbc:mysql://aether-labens-mysql:3306/aether_labens
+      DB_USERNAME: aether
+      DB_PASSWORD: ${DB_PASSWORD:-aether-local}
+    depends_on:
+      mysql:
+        condition: service_healthy
 
   frontend:
     image: ${FRONTEND_IMAGE:-aether-labens-frontend}:${IMAGE_TAG:-local}
@@ -22,3 +47,7 @@ services:
       - backend
     ports:
       - "127.0.0.1:${HTTP_PORT:-8000}:80"
+
+volumes:
+  # DB 데이터. 컨테이너를 지우거나 다시 배포해도 남는다.
+  mysql-data:

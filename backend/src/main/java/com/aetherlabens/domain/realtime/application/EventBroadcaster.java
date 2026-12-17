@@ -139,7 +139,13 @@ public class EventBroadcaster {
     @PreDestroy
     void shutdown() {
         dispatcher.shutdownNow();
-        subscribers.forEach(s -> s.emitter.complete());
+        for (Subscriber s : subscribers) {
+            try {
+                s.emitter.complete();
+            } catch (RuntimeException ignored) {
+                // 컨테이너가 이미 응답을 정리했다
+            }
+        }
     }
 
     private final class Subscriber {

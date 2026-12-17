@@ -46,24 +46,25 @@ public class PlayerService {
     }
 
     public MyPlayerResponse create(String name) {
+        String token = newToken();
         return queue.execute(() -> {
             Player player = new Player(
                     UUID.randomUUID().toString(),
-                    newToken(),
+                    TokenHasher.hash(token),
                     name.strip(),
                     ThreadLocalRandom.current().nextInt(PLAYER_COLORS),
                     randomSpawn());
             players.save(player);
-            return toMyResponse(player, true);
+            return toMyResponse(player, token);
         });
     }
 
     public Player authenticate(String token) {
-        return players.findByToken(token).orElseThrow(() -> new GameException(ErrorCode.UNAUTHORIZED));
+        return players.findByTokenHash(TokenHasher.hash(token)).orElseThrow(() -> new GameException(ErrorCode.UNAUTHORIZED));
     }
 
     public MyPlayerResponse me(Player player) {
-        return toMyResponse(player, false);
+        return toMyResponse(player, null);
     }
 
     /** 스트림 연결 시 호출. 처음 접속이면 서 있던 칸이 막혔을 수 있어 비어 있는 칸으로 옮긴다. */
@@ -95,11 +96,12 @@ public class PlayerService {
         return LocalDate.now(properties.zoneId());
     }
 
-    public MyPlayerResponse toMyResponse(Player player, boolean includeToken) {
+    /** @param token 생성할 때만 원문 토큰을 넘기고, 그 밖에는 null */
+    public MyPlayerResponse toMyResponse(Player player, String token) {
         Point p = player.position();
         return new MyPlayerResponse(player.id(), player.name(), player.colorIndex(), p.x(), p.y(),
                 player.crystals(), player.colorMovesLeft(today(), properties.dailyColorMoves()),
-                includeToken ? player.token() : null);
+                token);
     }
 
     private boolean isFree(Point p) {

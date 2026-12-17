@@ -17,7 +17,7 @@ public class InMemoryPlayerRepository implements PlayerRepository {
     @Override
     public Player save(Player player) {
         byId.put(player.id(), player);
-        byToken.put(player.token(), player);
+        byToken.put(player.tokenHash(), player);
         return player;
     }
 
@@ -27,8 +27,13 @@ public class InMemoryPlayerRepository implements PlayerRepository {
     }
 
     @Override
-    public Optional<Player> findByToken(String token) {
-        return Optional.ofNullable(byToken.get(token));
+    public Optional<Player> findByTokenHash(String tokenHash) {
+        return Optional.ofNullable(byToken.get(tokenHash));
+    }
+
+    @Override
+    public Collection<Player> findAll() {
+        return byId.values();
     }
 
     @Override

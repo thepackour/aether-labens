@@ -13,9 +13,12 @@ public final class Chunk {
     private final int cx;
     private final int cy;
     private final byte[] cells;
+    /** DB 에 아직 쓰지 않은 변경이 있는지. 새로 만든 청크는 처음부터 켜져 있다. */
+    private volatile boolean dirty;
 
     public Chunk(int cx, int cy) {
         this(cx, cy, new byte[CELL_COUNT]);
+        this.dirty = true;
     }
 
     public Chunk(int cx, int cy, byte[] cells) {
@@ -40,7 +43,22 @@ public final class Chunk {
     }
 
     public void set(int localX, int localY, byte cell) {
-        cells[localY * SIZE + localX] = cell;
+        int index = localY * SIZE + localX;
+        if (cells[index] != cell) {
+            cells[index] = cell;
+            dirty = true;
+        }
+    }
+
+    /** 저장할 변경이 있었는지 확인하고 표시를 지운다. */
+    public boolean takeDirty() {
+        boolean was = dirty;
+        dirty = false;
+        return was;
+    }
+
+    public void markDirty() {
+        dirty = true;
     }
 
     public byte[] copyCells() {
