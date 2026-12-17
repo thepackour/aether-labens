@@ -17,6 +17,13 @@ services:
       # 힙을 고정해 서버 전체 메모리를 넘보지 않게 한다
       JAVA_OPTS: ${BACKEND_JAVA_OPTS:--Xms96m -Xmx192m -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1}
     mem_limit: ${BACKEND_MEM_LIMIT:-360m}
+    # 배포가 '컨테이너가 떴다'가 아니라 'API 가 응답한다'까지 기다리게 한다 (DB 접속 실패 등을 배포 단계에서 잡는다)
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
 
   frontend:
     image: ${FRONTEND_IMAGE:-aether-labens-frontend}:${IMAGE_TAG:-local}
@@ -28,7 +35,8 @@ services:
       BACKEND_URL: http://aether-labens-backend:8080
     mem_limit: 64m
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${HTTP_PORT:-8000}:80"
 
