@@ -1,6 +1,8 @@
 import { Application, Container, Graphics, Text } from 'pixi.js'
+import { GlowTrail } from './GlowTrail'
+import { WallTint } from './wallTint'
 import type { PlayerInfo, Point } from '../api/types'
-import { CellType, cellType, cellValue } from './cell'
+import { CellType, cellType, cellValue, isSolid } from './cell'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { colorOf, Palette } from './palette'
 
@@ -9,6 +11,8 @@ export const TILE = 32
 
 interface ChunkView {
   container: Container
+  /** 벽 네온 선. 무지개 그라데이션 필터를 한꺼번에 받으려고 따로 둔다. */
+  lines: Container
   cracked: CrackedView[]
   colors: ColorView[]
 }
@@ -37,12 +41,10 @@ interface PlayerView {
 }
 
 interface Trail {
-  g: Graphics
-  from: Point
+  glow: GlowTrail
   view: PlayerView
-  to: Point
-  fadeStart: number | null
-  seed: number
+  /** 이 트레일을 만든 이동. view.anim 이 이것이 아니게 되면 이동이 끝난 것. */
+  anim: PlayerView['anim']
 }
 
 /**
@@ -53,6 +55,8 @@ export class GameScene {
   private stars = new Container()
   private world = new Container()
   private chunkLayer = new Container()
+  private wallLineLayer = new Container()
+  private wallTint = new WallTint()
   private crystalLayer = new Container()
   private trailLayer = new Container()
   private playerLayer = new Container()
@@ -80,14 +84,17 @@ export class GameScene {
       antialias: true,
       autoDensity: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
+      preference: 'webgl',
     })
     host.appendChild(this.app.canvas)
 
     this.buildBackground()
     this.app.stage.addChild(this.stars, this.world)
-    this.world.addChild(this.chunkLayer, this.crystalLayer, this.trailLayer, this.playerLayer, this.selection)
+    this.world.addChild(this.chunkLayer, this.wallLineLayer, this.crystalLayer, this.trailLayer, this.playerLayer, this.selection)
 
     this.app.renderer.on('resize', () => this.updateScale())
+    this.wallLineLayer.filters = [this.wallTint.filter]
+    this.wallLineLayer.filterArea = this.app.screen
     this.updateScale()
     this.app.ticker.add((ticker) => this.tick(ticker.deltaMS))
     this.ready = true
@@ -131,8 +138,10 @@ export class GameScene {
     const neon = new Graphics()
     const detail = new Graphics()
     glow.blendMode = 'add'
-    container.addChild(fill, glow, neon, detail)
-    const view: ChunkView = { container, cracked: [], colors: [] }
+    const lines = new Container()
+    container.addChild(fill)
+    lines.addChild(glow, neon, detail)
+    const view: ChunkView = { container, lines, cracked: [], colors: [] }
 
     const isWall = (x: number, y: number) => {
       const c = this.store.getCell(x, y)
@@ -188,13 +197,14 @@ export class GameScene {
         // 안쪽 칸에는 테크 느낌의 회로 무늬
         if (up && down && left && right) {
           const v = cellValue(cell)
-          if (v === 1) detail.circle(px + TILE / 2, py + TILE / 2, 2).fill({ color: 0x3ef0ff, alpha: 0.35 })
-          if (v === 2) detail.moveTo(px + 8, py + TILE / 2).lineTo(px + TILE - 8, py + TILE / 2).stroke({ width: 1, color: 0x7a5cff, alpha: 0.4 })
+          if (v === 1) detail.circle(px + TILE / 2, py + TILE / 2, 2).fill({ color: 0xffffff, alpha: 0.3 })
+          if (v === 2) detail.moveTo(px + 8, py + TILE / 2).lineTo(px + TILE - 8, py + TILE / 2).stroke({ width: 1, color: 0xffffff, alpha: 0.3 })
         }
       }
     }
 
     this.chunkLayer.addChild(container)
+    this.wallLineLayer.addChild(lines)
     this.chunkViews.set(chunkKey(cx, cy), view)
     this.refreshColorRange()
   }
@@ -204,6 +214,7 @@ export class GameScene {
     const view = this.chunkViews.get(key)
     if (!view) return
     view.container.destroy({ children: true })
+    view.lines.destroy({ children: true })
     this.chunkViews.delete(key)
   }
 
@@ -347,7 +358,7 @@ export class GameScene {
   }
 
   /**
-   * 서버가 계산한 결과대로 미끄러지는 연출. 지나간 자리에는 흰색 번개 트레일이 남는다.
+   * 서버가 계산한 결과대로 미끄러지는 연출. 출발 칸부터 도착 칸까지 빛 이펙트가 남는다.
    */
   animateMove(id: string, from: Point, to: Point, done: () => void = () => {}) {
     const view = this.playerViews.get(id)
@@ -365,10 +376,12 @@ export class GameScene {
     view.x = from.x
     view.y = from.y
     view.anim = { from, to, start: this.time, duration: Math.min(70 + cells * 16, 260), done }
-    const g = new Graphics()
-    g.blendMode = 'add'
-    this.trailLayer.addChild(g)
-    this.trails.push({ g, from, to, view, fadeStart: null, seed: Math.random() * 1000 })
+    const glow = new GlowTrail(from, to, TILE, (x, y) => {
+      const c = this.store.getCell(x, y)
+      return c === undefined || isSolid(c)
+    })
+    this.trailLayer.addChild(glow.root)
+    this.trails.push({ glow, view, anim: view.anim })
   }
 
   // ---------------------------------------------------------------- 선택·좌표
@@ -417,8 +430,9 @@ export class GameScene {
       this.placePlayer(view)
     }
 
-    // 번개 트레일
+    // 이동 빛
     this.trails = this.trails.filter((trail) => this.drawTrail(trail, t))
+    this.wallTint.update(t, this.world.x, this.world.y, this.scale)
 
     // 카메라는 내 캐릭터에 고정
     const me = this.myId ? this.playerViews.get(this.myId) : undefined
@@ -462,40 +476,12 @@ export class GameScene {
 
   /** @return 계속 그려야 하면 true */
   private drawTrail(trail: Trail, t: number): boolean {
-    const FADE = 380
-    if (!trail.view.anim && trail.fadeStart === null) trail.fadeStart = t
-    const fade = trail.fadeStart === null ? 1 : 1 - (t - trail.fadeStart) / FADE
-    if (fade <= 0 || trail.view.root.destroyed) {
-      trail.g.destroy()
+    if (trail.view.root.destroyed) {
+      trail.glow.destroy()
       return false
     }
-    const head = trail.fadeStart === null ? { x: trail.view.x, y: trail.view.y } : trail.to
-    const ax = (trail.from.x + 0.5) * TILE
-    const ay = (trail.from.y + 0.5) * TILE
-    const bx = (head.x + 0.5) * TILE
-    const by = (head.y + 0.5) * TILE
-    const len = Math.hypot(bx - ax, by - ay)
-    const segments = Math.max(2, Math.round(len / (TILE * 0.6)))
-    const nx = len === 0 ? 0 : -(by - ay) / len
-    const ny = len === 0 ? 0 : (bx - ax) / len
-
-    const points: number[] = [ax, ay]
-    for (let i = 1; i < segments; i++) {
-      const k = i / segments
-      // 번개처럼 지그재그. 매 프레임 조금씩 떨린다.
-      const jitter = Math.sin(trail.seed + i * 12.9898 + Math.floor(t / 40) * 3.1) * TILE * 0.22
-      points.push(ax + (bx - ax) * k + nx * jitter, ay + (by - ay) * k + ny * jitter)
-    }
-    points.push(bx, by)
-
-    const g = trail.g
-    g.clear()
-    for (const [width, alpha] of [[12, 0.12], [6, 0.3], [2.5, 1]] as const) {
-      g.moveTo(points[0], points[1])
-      for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1])
-      g.stroke({ width, color: Palette.trail, alpha: alpha * fade, cap: 'round', join: 'round' })
-    }
-    return true
+    if (trail.view.anim !== trail.anim) trail.glow.stop(trail.anim!.to)
+    return trail.glow.update(t, trail.view.anim === trail.anim ? trail.view : null)
   }
 
   private buildBackground() {
