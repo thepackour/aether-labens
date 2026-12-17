@@ -138,7 +138,7 @@ bit:  7 6 5 4 | 3 2 1 0
 | 게임 화면 | PixiJS 같은 Canvas/WebGL 렌더러 | 타일 맵 렌더링, 미끄러짐 애니메이션, 네온·글리치 효과 |
 | 실시간 | SSE | 서버 → 클라이언트 단방향으로 충분하다고 판단 |
 | 앱 출시 | Capacitor | 웹 코드를 그대로 감싸는 방식 (React Native는 쓰지 않음) |
-| DB | MySQL 8.4 (서버 compose 안의 컨테이너) | 청크당 한 행, 칸 데이터는 1024바이트 BLOB. 로컬은 H2 파일 DB |
+| DB | OCI MySQL HeatWave (Always Free) | 청크당 한 행, 칸 데이터는 1024바이트 BLOB. 로컬은 H2 파일 DB |
 | 배포 | Docker 이미지(GHCR) + docker compose, 공용 리버스 프록시(nginx + certbot) | https://aether-labens.sublumen.xyz |
 
 ## 개발 환경과 실행
@@ -207,8 +207,8 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 | `GAME_DAILY_COLOR_MOVES` | `10` | 색상 블록 이동 일일 횟수 |
 | `GAME_DAILY_CRYSTALS` | `150` | 매일 뿌리는 재화 수 |
 | `GAME_ALLOWED_ORIGINS` | (없음) | 프론트를 다른 도메인에서 띄울 때 CORS 허용 주소 |
-| `DB_URL` | H2 파일 DB(`./data`) | 예: `jdbc:mysql://aether-labens-mysql:3306/aether_labens` |
-| `DB_USERNAME` / `DB_PASSWORD` | `sa` / (없음) | compose 에서는 `aether` / `DB_PASSWORD` |
+| `DB_URL` | H2 파일 DB(`./data`) | 예: `jdbc:mysql://10.0.1.23:3306/aether_labens` |
+| `DB_USERNAME` / `DB_PASSWORD` | `sa` / (없음) | 서버에서는 HeatWave 게임용 계정 |
 | `GAME_SNAPSHOT_INTERVAL_MS` | `3000` | 바뀐 상태를 DB 에 쓰는 주기 |
 | `VITE_API_BASE` | (없음) | 프론트 빌드 시 API 주소. 비우면 같은 도메인의 `/api` |
 
@@ -218,7 +218,7 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 - **CD** (`cd.yml`): `main` 에 머지되면 CI 를 다시 돌린 뒤, 백엔드·프론트 Docker 이미지를 GHCR(`ghcr.io/<owner>/aether-labens-backend`, `-frontend`)에 올리고, 서버에 SSH 로 접속해 `docker compose pull && up -d` 로 배포합니다.
 - 프론트 이미지는 nginx 가 정적 파일을 서빙하고 `/api` 를 백엔드로 넘깁니다(SSE 는 버퍼링 끔).
 - 서버 배포에 필요한 값(저장소 Secrets 또는 `production` environment Secrets). 없으면 배포 단계가 무엇이 빠졌는지 알려 주며 실패합니다.
-  - Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DB_PASSWORD`, (선택) `DEPLOY_PORT`
+  - Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, (선택) `DEPLOY_PORT`
   - Variables: (선택) `DEPLOY_PATH`(기본 `~/sublumen/aether-labens`)
 
 ### 서버 배포 (aether-labens.sublumen.xyz)
@@ -242,17 +242,24 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
    ```
 4. conf 파일을 저장소의 전체 내용(HTTPS server 블록 포함)으로 바꾸고 다시 reload 합니다. 이후 갱신은 기존 certbot 컨테이너가 알아서 합니다.
 
-### DB (서버)
+### DB (서버): OCI MySQL HeatWave
 
-MySQL 은 게임 compose 안의 `aether-labens-mysql` 컨테이너로 돌고, 데이터는 Docker 볼륨 `aether-labens_mysql-data` 에 남습니다.
-`web` 네트워크에는 붙지 않아 밖에서는 접속되지 않습니다.
+서버 메모리(1GB)를 아끼려고 DB 는 같은 VCN 의 **OCI MySQL HeatWave**(Always Free)를 씁니다. 공인 IP 없이 VCN 안의 사설 IP 로만 접속됩니다.
+게임 서버에서는 백엔드 360MB(힙 192MB), 프론트 64MB 메모리 상한을 걸어 둡니다(`BACKEND_MEM_LIMIT`, `BACKEND_JAVA_OPTS` 로 변경).
 
-- `DB_PASSWORD` 는 **볼륨이 처음 만들어질 때만** 적용됩니다. 나중에 바꾸려면 DB 안에서 `ALTER USER` 로 같이 바꿔야 합니다.
-- 백업 예시(서버에서):
-  ```bash
-  docker exec aether-labens-mysql sh -c 'mysqldump -u aether -p"$MYSQL_PASSWORD" aether_labens' \
-    | gzip > ~/backup/aether-labens-$(date +%F).sql.gz
-  ```
+처음 한 번만 준비합니다.
+
+1. OCI 콘솔 → Databases → MySQL HeatWave → Create DB system (Always Free, 게임 서버와 같은 VCN 서브넷)
+2. DB 서브넷 Security List / NSG 에 게임 서버 사설 IP 대역 → TCP 3306 Ingress 추가
+3. 게임 서버에서 접속해 게임용 DB·계정 생성
+   ```sql
+   CREATE DATABASE aether_labens CHARACTER SET utf8mb4;
+   CREATE USER 'aether'@'%' IDENTIFIED BY '<비밀번호>';
+   GRANT ALL ON aether_labens.* TO 'aether'@'%';
+   ```
+4. 저장소 Secrets: `DB_URL`(`jdbc:mysql://<사설 IP>:3306/aether_labens`), `DB_USERNAME`, `DB_PASSWORD`
+
+테이블은 백엔드가 켜질 때 Flyway 가 만듭니다. 백업은 HeatWave 자동 백업을 씁니다.
 
 ## 후순위 기능
 
