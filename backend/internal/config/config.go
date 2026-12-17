@@ -1,0 +1,75 @@
+// Package config 는 환경 변수로 게임 설정을 읽는다. 이름은 Spring Boot 버전과 같다.
+package config
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"time"
+	_ "time/tzdata" // 컨테이너에 tzdata 가 없어도 Asia/Seoul 을 쓸 수 있게
+)
+
+type Config struct {
+	Port             string
+	WorldSeed        int64
+	WidthChunks      int
+	HeightChunks     int
+	ViewRadius       int
+	DailyColorMoves  int
+	DailyCrystals    int
+	Location         *time.Location
+	AllowedOrigins   []string
+	SnapshotInterval time.Duration
+
+	// DB_URL 은 jdbc:mysql://host:3306/db 형식(Spring 버전과 같은 Secret)도 받는다. 비우면 메모리만 쓴다.
+	DBURL      string
+	DBUsername string
+	DBPassword string
+}
+
+func Load() Config {
+	loc, err := time.LoadLocation("Asia/Seoul")
+	if err != nil {
+		loc = time.UTC
+	}
+	return Config{
+		Port:             env("PORT", "8080"),
+		WorldSeed:        int64(envInt("GAME_WORLD_SEED", 20261216)),
+		WidthChunks:      envInt("GAME_WIDTH_CHUNKS", 3),
+		HeightChunks:     envInt("GAME_HEIGHT_CHUNKS", 3),
+		ViewRadius:       10,
+		DailyColorMoves:  envInt("GAME_DAILY_COLOR_MOVES", 10),
+		DailyCrystals:    envInt("GAME_DAILY_CRYSTALS", 150),
+		Location:         loc,
+		AllowedOrigins:   splitList(os.Getenv("GAME_ALLOWED_ORIGINS")),
+		SnapshotInterval: time.Duration(envInt("GAME_SNAPSHOT_INTERVAL_MS", 3000)) * time.Millisecond,
+		DBURL:            os.Getenv("DB_URL"),
+		DBUsername:       os.Getenv("DB_USERNAME"),
+		DBPassword:       os.Getenv("DB_PASSWORD"),
+	}
+}
+
+func env(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
+func envInt(key string, def int) int {
+	v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
+	if err != nil || v <= 0 {
+		return def
+	}
+	return v
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

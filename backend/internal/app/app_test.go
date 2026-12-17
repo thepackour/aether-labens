@@ -1,0 +1,207 @@
+package app
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/thepackour/aether-labens/backend/internal/config"
+	"github.com/thepackour/aether-labens/backend/internal/movement"
+)
+
+func testConfig() config.Config {
+	loc, _ := time.LoadLocation("Asia/Seoul")
+	return config.Config{Port: "0", WorldSeed: 20261216, WidthChunks: 3, HeightChunks: 3, ViewRadius: 10,
+		DailyColorMoves: 10, DailyCrystals: 150, Location: loc, SnapshotInterval: time.Hour}
+}
+
+func newServer(t *testing.T, cfg config.Config) (*App, *httptest.Server) {
+	t.Helper()
+	a, err := New(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(a.Handler())
+	t.Cleanup(func() { srv.Close(); a.Close() })
+	return a, srv
+}
+
+func call(t *testing.T, method, url, token, body string) (int, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest(method, url, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func TestAPI(t *testing.T) {
+	_, srv := newServer(t, testConfig())
+
+	if status, body := call(t, "GET", srv.URL+"/actuator/health", "", ""); status != 200 || body["status"] != "UP" {
+		t.Fatalf("health %d %v", status, body)
+	}
+	if _, body := call(t, "GET", srv.URL+"/api/world", "", ""); body["chunkSize"] != 32.0 || body["viewRadius"] != 10.0 {
+		t.Fatalf("world %v", body)
+	}
+	status, chunk := call(t, "GET", srv.URL+"/api/world/chunks/1/1", "", "")
+	if status != 200 || len(chunk["cells"].(string)) != 1368 || chunk["players"] == nil || chunk["crystals"] == nil {
+		t.Fatalf("chunk %d %v", status, chunk)
+	}
+	if status, body := call(t, "GET", srv.URL+"/api/world/chunks/9/9", "", ""); status != 404 || body["code"] != "CHUNK_NOT_FOUND" {
+		t.Fatalf("missing chunk %d %v", status, body)
+	}
+
+	if status, body := call(t, "POST", srv.URL+"/api/players", "", `{"name":"  "}`); status != 400 || body["code"] != "INVALID_INPUT" {
+		t.Fatalf("blank name %d %v", status, body)
+	}
+	if status, _ := call(t, "POST", srv.URL+"/api/players", "", `{"name":"12345678901234567"}`); status != 400 {
+		t.Fatalf("long name %d", status)
+	}
+	status, created := call(t, "POST", srv.URL+"/api/players", "", `{"name":" 별빛 "}`)
+	if status != 201 || created["name"] != "별빛" || created["token"] == nil || created["colorMovesLeft"] != 10.0 {
+		t.Fatalf("create %d %v", status, created)
+	}
+	token := created["token"].(string)
+
+	if status, body := call(t, "GET", srv.URL+"/api/players/me", "", ""); status != 401 || body["code"] != "UNAUTHORIZED" {
+		t.Fatalf("no token %d %v", status, body)
+	}
+	if status, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); status != 200 || body["token"] != nil || body["id"] != created["id"] {
+		t.Fatalf("me %d %v", status, body)
+	}
+	if status, body := call(t, "POST", srv.URL+"/api/moves/player", token, `{"direction":"UP"}`); status != 409 || body["code"] != "PLAYER_OFFLINE" {
+		t.Fatalf("offline %d %v", status, body)
+	}
+
+	// 스트림에 붙으면 접속 상태가 되고 hello 를 받는다
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/stream?token="+token, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("content-type %q", ct)
+	}
+	events := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if name, ok := strings.CutPrefix(sc.Text(), "event:"); ok {
+				events <- name
+			}
+		}
+	}()
+	expectEvent(t, events, "hello")
+
+	if status, body := call(t, "POST", srv.URL+"/api/moves/player", token, `{"direction":"SIDEWAYS"}`); status != 400 {
+		t.Fatalf("bad direction %d %v", status, body)
+	}
+	status, moved := call(t, "POST", srv.URL+"/api/moves/player", token, `{"direction":"UP"}`)
+	if status != 200 || moved["collected"] == nil || moved["changedCells"] == nil || moved["eventId"] == nil {
+		t.Fatalf("move %d %v", status, moved)
+	}
+	expectEvent(t, events, "player-moved")
+
+	if status, body := call(t, "POST", srv.URL+"/api/moves/block", token, `{"x":0,"y":0,"direction":"UP"}`); status != 400 || body["code"] != "NOT_A_COLOR_BLOCK" {
+		t.Fatalf("block %d %v", status, body)
+	}
+	if status, _ := call(t, "GET", srv.URL+"/api/stream?token=nope", "", ""); status != 401 {
+		t.Fatalf("stream bad token %d", status)
+	}
+}
+
+func expectEvent(t *testing.T, events <-chan string, want string) {
+	t.Helper()
+	select {
+	case got := <-events:
+		if got != want {
+			t.Fatalf("event %q, want %q", got, want)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("no %q event", want)
+	}
+}
+
+func TestCORS(t *testing.T) {
+	cfg := testConfig()
+	cfg.AllowedOrigins = []string{"https://game.example"}
+	_, srv := newServer(t, cfg)
+	req, _ := http.NewRequest("OPTIONS", srv.URL+"/api/players", nil)
+	req.Header.Set("Origin", "https://game.example")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.Header.Get("Access-Control-Allow-Origin") != "https://game.example" {
+		t.Fatalf("headers %v", resp.Header)
+	}
+}
+
+// MYSQL_TEST_DSN 이 있으면 실제 MySQL 에 저장하고 다시 불러와 본다.
+// 예: MYSQL_TEST_DSN='jdbc:mysql://127.0.0.1:3306/aether_test' MYSQL_TEST_USER=root
+func TestPersistenceRoundTrip(t *testing.T) {
+	dsn := os.Getenv("MYSQL_TEST_DSN")
+	if dsn == "" {
+		t.Skip("MYSQL_TEST_DSN 이 없어 건너뜁니다")
+	}
+	cfg := testConfig()
+	cfg.DBURL, cfg.DBUsername, cfg.DBPassword = dsn, os.Getenv("MYSQL_TEST_USER"), os.Getenv("MYSQL_TEST_PASSWORD")
+
+	a, err := New(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := a.PlayerSvc.Create("저장")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := a.Players.ByID(created.ID)
+	if err := a.PlayerSvc.Connect(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Movement.MovePlayer(p, movement.Direction{DX: 1}); err != nil {
+		t.Fatal(err)
+	}
+	_ = a.Queue.Run(func() error { p.UseColorMove(a.PlayerSvc.Today()); return nil })
+	crystalsBefore := a.Crystals.Len()
+	pos := p.Position()
+	a.Close() // 종료 전 저장
+
+	b, err := New(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	q, ok := b.Players.ByID(created.ID)
+	if !ok || q.Position() != pos || q.Name != "저장" || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
+		t.Fatalf("restored %+v", q)
+	}
+	if b.Crystals.Len() != crystalsBefore {
+		t.Fatalf("crystals %d != %d", b.Crystals.Len(), crystalsBefore)
+	}
+	if _, ok := b.Players.ByTokenHash(q.TokenHash); !ok {
+		t.Fatal("token index")
+	}
+}
