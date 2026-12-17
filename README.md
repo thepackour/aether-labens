@@ -211,9 +211,9 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 - **CI** (`ci.yml`): PR 마다 백엔드 테스트·빌드, 프론트 타입 검사·테스트·빌드.
 - **CD** (`cd.yml`): `main` 에 머지되면 CI 를 다시 돌린 뒤, 백엔드·프론트 Docker 이미지를 GHCR(`ghcr.io/<owner>/aether-labens-backend`, `-frontend`)에 올리고, 서버에 SSH 로 접속해 `docker compose pull && up -d` 로 배포합니다.
 - 프론트 이미지는 nginx 가 정적 파일을 서빙하고 `/api` 를 백엔드로 넘깁니다(SSE 는 버퍼링 끔).
-- 서버 배포 단계는 저장소 변수 `DEPLOY_ENABLED=true` 를 넣기 전까지 건너뜁니다. 필요한 값:
+- 서버 배포에 필요한 값(저장소 Secrets 또는 `production` environment Secrets). 없으면 배포 단계가 무엇이 빠졌는지 알려 주며 실패합니다.
   - Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, (선택) `DEPLOY_PORT`
-  - Variables: `DEPLOY_ENABLED`, (선택) `DEPLOY_PATH`(기본 `~/sublumen/aether-labens`)
+  - Variables: (선택) `DEPLOY_PATH`(기본 `~/sublumen/aether-labens`)
 
 ### 서버 배포 (aether-labens.sublumen.xyz)
 
