@@ -247,6 +247,8 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
 MySQL 은 게임 compose 안의 `aether-labens-mysql` 컨테이너로 돌고, 데이터는 Docker 볼륨 `aether-labens_mysql-data` 에 남습니다.
 `web` 네트워크에는 붙지 않아 밖에서는 접속되지 않습니다.
 
+- 작은 서버(1GB 안팎)에서도 돌도록 메모리 상한을 걸어 둡니다: MySQL 400MB(버퍼 64MB, performance_schema 끔), 백엔드 450MB(힙 256MB), 프론트 64MB.
+  서버 메모리가 넉넉하면 `MYSQL_MEM_LIMIT`, `BACKEND_MEM_LIMIT`, `BACKEND_JAVA_OPTS` 로 늘릴 수 있습니다. 1GB 서버라면 스왑(1~2GB)을 켜 두는 것을 권합니다.
 - `DB_PASSWORD` 는 **볼륨이 처음 만들어질 때만** 적용됩니다. 나중에 바꾸려면 DB 안에서 `ALTER USER` 로 같이 바꿔야 합니다.
 - 백업 예시(서버에서):
   ```bash

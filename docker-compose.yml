@@ -10,7 +10,19 @@ services:
       MYSQL_USER: aether
       MYSQL_PASSWORD: ${DB_PASSWORD:-aether-local}
       MYSQL_RANDOM_ROOT_PASSWORD: "yes"
-    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    # 작은 서버용 저메모리 설정. 게임 데이터는 수 MB 라 버퍼 64MB 로 충분하다.
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=64M
+      - --innodb-log-buffer-size=8M
+      - --performance-schema=OFF
+      - --max-connections=20
+      - --table-open-cache=200
+      - --tmp-table-size=8M
+      - --max-heap-table-size=8M
+      - --skip-name-resolve
+    mem_limit: ${MYSQL_MEM_LIMIT:-400m}
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
@@ -18,7 +30,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
-      start_period: 20s
+      start_period: 60s
 
   backend:
     image: ${BACKEND_IMAGE:-aether-labens-backend}:${IMAGE_TAG:-local}
@@ -31,6 +43,9 @@ services:
       DB_URL: jdbc:mysql://aether-labens-mysql:3306/aether_labens
       DB_USERNAME: aether
       DB_PASSWORD: ${DB_PASSWORD:-aether-local}
+      # 힙을 고정해 서버 전체 메모리를 넘보지 않게 한다
+      JAVA_OPTS: ${BACKEND_JAVA_OPTS:--Xms128m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1}
+    mem_limit: ${BACKEND_MEM_LIMIT:-450m}
     depends_on:
       mysql:
         condition: service_healthy
@@ -43,6 +58,7 @@ services:
     environment:
       # 'backend' 같은 짧은 이름은 공용 네트워크의 다른 서비스와 겹칠 수 있어 컨테이너 이름으로 찾는다
       BACKEND_URL: http://aether-labens-backend:8080
+    mem_limit: 64m
     depends_on:
       - backend
     ports:
