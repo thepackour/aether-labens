@@ -10,13 +10,21 @@ services:
     environment:
       GAME_WORLD_SEED: ${GAME_WORLD_SEED:-20261216}
       GAME_ALLOWED_ORIGINS: ${GAME_ALLOWED_ORIGINS:-}
-      # 서버에서는 CD 가 OCI MySQL HeatWave 접속 정보를 넣는다. 없으면 컨테이너 안 H2 파일 DB(로컬용, 재생성 시 사라짐).
-      DB_URL: ${DB_URL:-jdbc:h2:file:/tmp/aether-labens;MODE=MySQL;DATABASE_TO_LOWER=TRUE}
-      DB_USERNAME: ${DB_USERNAME:-sa}
+      # 서버에서는 CD 가 OCI MySQL HeatWave 접속 정보를 넣는다(jdbc:mysql://host:3306/db 형식 그대로).
+      # 비워 두면 메모리에만 저장한다(로컬용, 컨테이너를 다시 켜면 사라짐).
+      DB_URL: ${DB_URL:-}
+      DB_USERNAME: ${DB_USERNAME:-}
       DB_PASSWORD: ${DB_PASSWORD:-}
-      # 힙을 고정해 서버 전체 메모리를 넘보지 않게 한다
-      JAVA_OPTS: ${BACKEND_JAVA_OPTS:--Xms96m -Xmx192m -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1}
-    mem_limit: ${BACKEND_MEM_LIMIT:-360m}
+      # Go 런타임이 이 값 근처에서 메모리를 돌려주려 한다. 평소 사용량은 수십 MB.
+      GOMEMLIMIT: ${BACKEND_GOMEMLIMIT:-96MiB}
+    mem_limit: ${BACKEND_MEM_LIMIT:-128m}
+    # 이미지에 셸이 없어 서버 바이너리로 상태를 확인한다
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
 
   frontend:
     image: ${FRONTEND_IMAGE:-aether-labens-frontend}:${IMAGE_TAG:-local}
@@ -28,7 +36,8 @@ services:
       BACKEND_URL: http://aether-labens-backend:8080
     mem_limit: 64m
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${HTTP_PORT:-8000}:80"
 

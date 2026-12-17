@@ -133,19 +133,19 @@ bit:  7 6 5 4 | 3 2 1 0
 
 | 영역 | 선택 | 비고 |
 | --- | --- | --- |
-| 백엔드 | Spring Boot | 서버 권한형 이동 계산, 단일 이동 큐 |
+| 백엔드 | Go (표준 `net/http`) | 서버 권한형 이동 계산, 단일 이동 큐. 1GB 서버에서 메모리를 아끼려고 Spring Boot 에서 옮김 |
 | 프론트엔드 | Vue | 게임 화면 밖의 UI(로그인, 상점, 메뉴 등) |
 | 게임 화면 | PixiJS 같은 Canvas/WebGL 렌더러 | 타일 맵 렌더링, 미끄러짐 애니메이션, 네온·글리치 효과 |
 | 실시간 | SSE | 서버 → 클라이언트 단방향으로 충분하다고 판단 |
 | 앱 출시 | Capacitor | 웹 코드를 그대로 감싸는 방식 (React Native는 쓰지 않음) |
-| DB | OCI MySQL HeatWave (Always Free) | 청크당 한 행, 칸 데이터는 1024바이트 BLOB. 로컬은 H2 파일 DB |
+| DB | OCI MySQL HeatWave (Always Free) | 청크당 한 행, 칸 데이터는 1024바이트 BLOB. 로컬은 DB 없이 메모리만 써도 됨 |
 | 배포 | Docker 이미지(GHCR) + docker compose, 공용 리버스 프록시(nginx + certbot) | https://aether-labens.sublumen.xyz |
 
 ## 개발 환경과 실행
 
 ```
 aether-labens/
-├── backend/    Spring Boot (Java 21, Gradle)
+├── backend/    Go 1.27 (외부 의존성은 MySQL 드라이버 하나)
 ├── frontend/   Vue 3 + Vite + TypeScript + PixiJS 8
 ├── docker-compose.yml
 └── .github/workflows/   CI(ci.yml), CD(cd.yml)
@@ -154,22 +154,27 @@ aether-labens/
 ### 백엔드: 도메인형 구조
 
 ```
-com.aetherlabens
-├── domain
-│   ├── world      맵·청크·칸 인코딩, 고정 맵 생성(DB 에 없는 청크만), 단일 명령 큐(WorldCommandQueue)
-│   ├── player     플레이어 생성·인증(토큰)·접속 상태
-│   ├── movement   미끄러짐 계산(Slider), 플레이어 이동, 색상 블록 이동
-│   ├── crystal    재화(에테르 결정) 위치, 매일 0시 재생성
-│   └── realtime   SSE 스트림, 이벤트 ID·재전송 버퍼
-└── global         설정(GameProperties, CORS), 인증 리졸버, 공통 예외, 주기 저장(SnapshotScheduler)
+backend/
+├── cmd/server        진입점. `server healthcheck` 는 컨테이너 상태 확인용
+└── internal
+    ├── world         맵·청크·칸 인코딩, 고정 맵 생성(DB 에 없는 청크만), 단일 명령 큐(Queue)
+    ├── player        플레이어 생성·인증(토큰)·접속 상태
+    ├── movement      미끄러짐 계산(Slide), 플레이어 이동, 색상 블록 이동
+    ├── crystal       재화(에테르 결정) 위치, 매일 0시 재생성
+    ├── realtime      SSE 이벤트 ID·재전송 버퍼·청크 주변 필터
+    ├── persistence   MySQL 저장·불러오기, 주기 저장(Snapshotter)
+    ├── httpapi       REST 핸들러, SSE 스트림, 인증·CORS·오류 응답
+    ├── apperr        API 오류 코드
+    ├── config        환경 변수
+    └── app           위 도메인들을 엮어 서버 하나로 만든다
 ```
 
-각 도메인은 `api`(컨트롤러) / `application`(서비스) / `domain`(모델) / `dto` / `infrastructure`(DB 접근) 로 나눕니다.
-맵을 바꾸는 모든 명령은 `WorldCommandQueue` 한 스레드에서 순서대로 처리됩니다.
+맵을 바꾸는 모든 명령은 `world.Queue` 한 고루틴에서 순서대로 처리됩니다.
 
-**저장 방식(write-behind)**: 게임 중에는 메모리 상태가 기준이고, `SnapshotScheduler` 가 3초마다 바뀐 청크·플레이어·재화만 DB 에 씁니다.
+**저장 방식(write-behind)**: 게임 중에는 메모리 상태가 기준이고, `Snapshotter` 가 3초마다 바뀐 청크·플레이어·재화만 DB 에 씁니다.
 서버가 내려갈 때도 한 번 더 저장하고, 켜질 때 DB 에서 맵·플레이어·재화를 불러옵니다. 갑자기 죽으면 마지막 몇 초 변경은 잃을 수 있습니다.
-스키마는 Flyway(`backend/src/main/resources/db/migration`)로 관리하고, 플레이어 토큰은 SHA-256 해시로만 저장합니다.
+테이블은 켜질 때 `CREATE TABLE IF NOT EXISTS` 로 만듭니다(Spring Boot 시절 Flyway 가 만든 테이블과 같은 구조라 그대로 이어 씁니다).
+플레이어 토큰은 SHA-256 해시로만 저장합니다.
 
 ### API (초기 버전)
 
@@ -189,8 +194,12 @@ com.aetherlabens
 ### 로컬 실행
 
 ```bash
-# 백엔드 (http://localhost:8080)
-cd backend && ./gradlew bootRun
+# 백엔드 (http://localhost:8080). DB_URL 을 비우면 메모리에만 저장한다
+cd backend && go run ./cmd/server
+
+# 테스트. MYSQL_TEST_DSN 을 주면 실제 MySQL 저장·불러오기까지 확인한다
+cd backend && go test ./...
+MYSQL_TEST_DSN='jdbc:mysql://127.0.0.1:3306/aether_test' MYSQL_TEST_USER=root MYSQL_TEST_PASSWORD=... go test ./...
 
 # 프론트엔드 (http://localhost:5173, /api 는 8080 으로 프록시)
 cd frontend && npm install && npm run dev
@@ -207,14 +216,14 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 | `GAME_DAILY_COLOR_MOVES` | `10` | 색상 블록 이동 일일 횟수 |
 | `GAME_DAILY_CRYSTALS` | `150` | 매일 뿌리는 재화 수 |
 | `GAME_ALLOWED_ORIGINS` | (없음) | 프론트를 다른 도메인에서 띄울 때 CORS 허용 주소 |
-| `DB_URL` | H2 파일 DB(`./data`) | 예: `jdbc:mysql://10.0.1.23:3306/aether_labens` |
-| `DB_USERNAME` / `DB_PASSWORD` | `sa` / (없음) | 서버에서는 HeatWave 게임용 계정 |
+| `DB_URL` | (없음, 메모리만) | 예: `jdbc:mysql://10.0.1.23:3306/aether_labens`. `user:pass@tcp(host:3306)/db` 형식도 됨 |
+| `DB_USERNAME` / `DB_PASSWORD` | (없음) | 서버에서는 HeatWave 게임용 계정 |
 | `GAME_SNAPSHOT_INTERVAL_MS` | `3000` | 바뀐 상태를 DB 에 쓰는 주기 |
 | `VITE_API_BASE` | (없음) | 프론트 빌드 시 API 주소. 비우면 같은 도메인의 `/api` |
 
 ## CI/CD
 
-- **CI** (`ci.yml`): PR 마다 백엔드 테스트·빌드, 프론트 타입 검사·테스트·빌드.
+- **CI** (`ci.yml`): PR 마다 백엔드 vet·테스트(MySQL 서비스 컨테이너로 저장 테스트 포함)·빌드, 프론트 타입 검사·테스트·빌드.
 - **CD** (`cd.yml`): `main` 에 머지되면 CI 를 다시 돌린 뒤, 백엔드·프론트 Docker 이미지를 GHCR(`ghcr.io/<owner>/aether-labens-backend`, `-frontend`)에 올리고, 서버에 SSH 로 접속해 `docker compose pull && up -d` 로 배포합니다.
 - 프론트 이미지는 nginx 가 정적 파일을 서빙하고 `/api` 를 백엔드로 넘깁니다(SSE 는 버퍼링 끔).
 - 서버 배포에 필요한 값(저장소 Secrets 또는 `production` environment Secrets). 없으면 배포 단계가 무엇이 빠졌는지 알려 주며 실패합니다.
@@ -245,7 +254,7 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
 ### DB (서버): OCI MySQL HeatWave
 
 서버 메모리(1GB)를 아끼려고 DB 는 같은 VCN 의 **OCI MySQL HeatWave**(Always Free)를 씁니다. 공인 IP 없이 VCN 안의 사설 IP 로만 접속됩니다.
-게임 서버에서는 백엔드 360MB(힙 192MB), 프론트 64MB 메모리 상한을 걸어 둡니다(`BACKEND_MEM_LIMIT`, `BACKEND_JAVA_OPTS` 로 변경).
+게임 서버에서는 백엔드 128MB(`GOMEMLIMIT` 96MiB), 프론트 64MB 메모리 상한을 걸어 둡니다(`BACKEND_MEM_LIMIT`, `BACKEND_GOMEMLIMIT` 로 변경). 백엔드는 평소 수십 MB 만 씁니다.
 
 처음 한 번만 준비합니다.
 
@@ -259,7 +268,7 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
    ```
 4. 저장소 Secrets: `DB_URL`(`jdbc:mysql://<사설 IP>:3306/aether_labens`), `DB_USERNAME`, `DB_PASSWORD`
 
-테이블은 백엔드가 켜질 때 Flyway 가 만듭니다. 백업은 HeatWave 자동 백업을 씁니다.
+테이블은 백엔드가 켜질 때 만듭니다(이미 있으면 그대로 씁니다). 백업은 HeatWave 자동 백업을 씁니다.
 
 ## 후순위 기능
 
