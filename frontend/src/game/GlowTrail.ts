@@ -6,7 +6,7 @@ import type { Point } from '../api/types'
  * 멈추면 관성으로 앞으로 밀리며 퍼졌다가 사라진다.
  *
  * 가운데 빛은 경로 주변의 작은 2D 격자 위에서 흐른다(빛 세기 + 갓 지나간 열기).
- * - 움직이는 방향으로 흘러가다가 벽(막힌 칸)을 만나면 넘어가지 못하고 옆으로 흘러 퍼진다.
+ * - 움직이는 방향으로 흘러가다가 벽(막힌 칸)을 만나면 넘어가지 못하고 튕겨 나와 반대로 흐르며, 일부는 옆으로 퍼진다.
  * - 옆으로 천천히 번지기도 하지만, 경로에서 멀어질수록 빨리 사라져 너무 넓게 퍼지지 않는다.
  * - 빛은 출발 지점에서 도착 지점까지 남는다. 칼로 자른 듯한 경계는 없다.
  *
@@ -85,13 +85,17 @@ export class GlowTrail {
   private readonly solid: Uint8Array
   /** 경로에서 멀리 떨어진 칸일수록 빛이 빨리 사라지게 하는 추가 감쇠(1/ms) */
   private readonly fade: Float32Array
+  /** 앞으로 흐르는 빛 / 벽에 튕겨 뒤로 흐르는 빛 */
   private energy: Float32Array
+  private energyB: Float32Array
   private heat: Float32Array
+  private heatB: Float32Array
   private readonly field: CanvasTexture
 
   // ---- 양옆 얇은 곡선
   private readonly step: number
   private strandEnergy: Float32Array
+  private strandEnergyB: Float32Array
   private readonly strandTex: CanvasTexture
 
   constructor(
@@ -117,7 +121,9 @@ export class GlowTrail {
     this.solid = new Uint8Array(n)
     this.fade = new Float32Array(n)
     this.energy = new Float32Array(n)
+    this.energyB = new Float32Array(n)
     this.heat = new Float32Array(n)
+    this.heatB = new Float32Array(n)
     for (let j = 0; j < this.ny; j++) {
       for (let i = 0; i < this.nx; i++) {
         const s = this.s0 + (i + 0.5) * this.h
@@ -144,6 +150,7 @@ export class GlowTrail {
     this.step = T / 8
     const bins = Math.ceil((this.length + T * 0.45) / this.step)
     this.strandEnergy = new Float32Array(bins)
+    this.strandEnergyB = new Float32Array(bins)
     this.strandTex = new CanvasTexture(bins, PROFILE_H)
     const limits = this.strandLimits(bins)
     for (const side of [1, -1] as const) {
@@ -162,7 +169,7 @@ export class GlowTrail {
     if (!this.moving) return
     this.deposit(this.headOf(head))
     this.moving = false
-    this.flow = Math.max(this.flow, 0.45)
+    this.flow = Math.max(this.flow, 0.9)
   }
 
   /** @return 계속 그려야 하면 true */
@@ -178,7 +185,7 @@ export class GlowTrail {
 
     this.stepField(dt)
     this.stepStrands(dt)
-    this.flow *= Math.exp(-dt / (this.moving ? 400 : 230))
+    this.flow *= Math.exp(-dt / (this.moving ? 400 : 280))
 
     const lit = this.drawField() | this.drawStrands()
     if (!this.moving && !lit) {
@@ -223,56 +230,80 @@ export class GlowTrail {
   /** 흐름(관성) → 번짐 → 사라짐. 벽 칸으로는 빛이 들어가지 않는다. */
   private stepField(dt: number) {
     const { nx, ny, solid } = this
-    // 1) 관성: 앞으로 흐르다 막히면 옆으로 갈라져 흐른다
+    // 1) 관성: 앞으로 흐르다 벽에 막히면 튕겨 나와 뒤로 흐른다
     const move = (this.flow * dt) / this.h
     if (move > 0.002) {
       const subs = Math.ceil(move / 0.45)
       const f = move / subs
       for (let n = 0; n < subs; n++) {
-        this.energy = this.advect(this.energy, f)
-        this.heat = this.advect(this.heat, f)
+        ;[this.energy, this.energyB] = this.advect(this.energy, this.energyB, f)
+        ;[this.heat, this.heatB] = this.advect(this.heat, this.heatB, f)
       }
     }
-    // 2) 옆으로 천천히 번짐
+    // 2) 천천히 번짐
     this.energy = this.diffuse(this.energy, 0.1 * dt * 0.016)
+    this.energyB = this.diffuse(this.energyB, 0.1 * dt * 0.016)
     // 3) 사라짐
     const eDecay = 1 / 420
     const hDecay = 1 / 150
     for (let k = 0; k < nx * ny; k++) {
       if (solid[k]) continue
-      this.energy[k] *= Math.exp(-dt * (eDecay + this.fade[k]))
-      this.heat[k] *= Math.exp(-dt * (hDecay + this.fade[k]))
+      const ek = Math.exp(-dt * (eDecay + this.fade[k]))
+      const hk = Math.exp(-dt * (hDecay + this.fade[k]))
+      this.energy[k] *= ek
+      this.energyB[k] *= ek
+      this.heat[k] *= hk
+      this.heatB[k] *= hk
     }
   }
 
-  private advect(src: Float32Array, f: number): Float32Array {
+  /**
+   * 앞(+i)으로 흐르는 빛과 뒤(-i)로 흐르는 빛을 한 칸씩 옮긴다.
+   * 앞이 벽이면 대부분 튕겨 뒤로 흐르는 빛이 되고, 나머지는 옆으로 퍼진다. 뒤로 흐르는 빛은 조금 느리다.
+   */
+  private advect(fwd: Float32Array, back: Float32Array, f: number): [Float32Array, Float32Array] {
     const { nx, ny, solid } = this
-    const out = src.slice()
+    const BOUNCE = 0.75
+    const outF = fwd.slice()
+    const outB = back.slice()
+    const fb = f * 0.7
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i
-        const v = src[k]
-        if (v < 1e-4 || solid[k]) continue
-        const m = v * f
-        if (i + 1 < nx && !solid[k + 1]) {
-          out[k] -= m
-          out[k + 1] += m
-          continue
+        if (solid[k]) continue
+        const v = fwd[k]
+        if (v > 1e-4) {
+          const m = v * f
+          if (i + 1 < nx && !solid[k + 1]) {
+            outF[k] -= m
+            outF[k + 1] += m
+          } else {
+            // 벽에 부딪힘: 튕겨 나오고, 남은 일부는 열린 옆쪽으로
+            outF[k] -= m
+            outB[k] += m * BOUNCE
+            const rest = m * (1 - BOUNCE)
+            const up = j + 1 < ny && !solid[k + nx]
+            const down = j - 1 >= 0 && !solid[k - nx]
+            const sides = (up ? 1 : 0) + (down ? 1 : 0)
+            if (sides === 0) outB[k] += rest
+            if (up) outF[k + nx] += rest / sides
+            if (down) outF[k - nx] += rest / sides
+          }
         }
-        // 앞이 막혔다: 양옆 중 열린 쪽으로 흘러 퍼진다
-        const up = j + 1 < ny && !solid[k + nx]
-        const down = j - 1 >= 0 && !solid[k - nx]
-        if (up) {
-          out[k] -= m * 0.5
-          out[k + nx] += m * 0.5
-        }
-        if (down) {
-          out[k] -= m * 0.5
-          out[k - nx] += m * 0.5
+        const w = back[k]
+        if (w > 1e-4) {
+          const m = w * fb
+          if (i - 1 >= 0 && !solid[k - 1]) {
+            outB[k] -= m
+            outB[k - 1] += m
+          } else {
+            outB[k] -= m
+            outF[k] += m * BOUNCE
+          }
         }
       }
     }
-    return out
+    return [outF, outB]
   }
 
   private diffuse(src: Float32Array, rate: number): Float32Array {
@@ -300,14 +331,14 @@ export class GlowTrail {
     const data = this.field.image.data
     let lit = 0
     for (let k = 0; k < nx * ny; k++) {
-      const e = this.energy[k]
+      const e = this.energy[k] + this.energyB[k]
       const o = k * 4
       if (e < 0.01) {
         data[o + 3] = 0
         continue
       }
       lit = 1
-      const hh = Math.min(e, this.heat[k])
+      const hh = Math.min(e, this.heat[k] + this.heatB[k])
       const fresh = hh / e
       const tint = mixColor(GLOW.secondary, GLOW.color, fresh)
       const white = Math.min(1, hh * hh * 0.55)
@@ -326,30 +357,43 @@ export class GlowTrail {
   // ------------------------------------------------------------ 양옆 곡선
 
   private stepStrands(dt: number) {
-    const e = this.strandEnergy
-    const shift = (this.flow * dt) / this.step
-    if (!this.moving && shift > 0.002) {
-      const next = new Float32Array(e.length)
-      for (let i = 0; i < e.length; i++) {
-        const src = i - shift
-        const i0 = Math.floor(src)
-        const f = src - i0
-        const v0 = i0 >= 0 ? e[i0] : 0
-        const v1 = i0 + 1 < e.length && i0 + 1 >= 0 ? e[i0 + 1] : 0
-        next[i] = Math.max(e[i] * 0.7, v0 * (1 - f) + v1 * f)
+    // 가운데 빛과 같이: 앞으로 흐르다 도착 지점 끝에서 튕겨 뒤로 흐른다
+    const move = (this.flow * dt) / this.step
+    if (!this.moving && move > 0.002) {
+      const subs = Math.ceil(move / 0.45)
+      const f = move / subs
+      for (let n = 0; n < subs; n++) {
+        const e = this.strandEnergy
+        const eb = this.strandEnergyB
+        const outF = e.slice()
+        const outB = eb.slice()
+        const last = e.length - 1
+        for (let i = 0; i <= last; i++) {
+          const m = e[i] * f
+          outF[i] -= m
+          if (i < last) outF[i + 1] += m
+          else outB[i] += m * 0.75
+          const mb = eb[i] * f * 0.7
+          outB[i] -= mb
+          if (i > 0) outB[i - 1] += mb
+          else outF[i] += mb * 0.75
+        }
+        this.strandEnergy = outF
+        this.strandEnergyB = outB
       }
-      this.strandEnergy = next
     }
     const decay = Math.exp(-dt / 420)
-    for (let i = 0; i < this.strandEnergy.length; i++) {
-      this.strandEnergy[i] *= decay
-      if (this.strandEnergy[i] < 0.012) this.strandEnergy[i] = 0
+    for (const e of [this.strandEnergy, this.strandEnergyB]) {
+      for (let i = 0; i < e.length; i++) {
+        e[i] *= decay
+        if (e[i] < 0.006) e[i] = 0
+      }
     }
   }
 
   /** @return 빛이 남아 있으면 1 */
   private drawStrands(): number {
-    const e = this.strandEnergy
+    const e = this.strandEnergy.map((v, i) => Math.min(1, v + this.strandEnergyB[i]))
     const data = this.strandTex.image.data
     const W = e.length
     let lit = 0
