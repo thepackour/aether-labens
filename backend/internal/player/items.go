@@ -109,13 +109,6 @@ func (p *Player) OnScreen(pt world.Point, base int, aspect float64) bool {
 	return dx < half*max(1, aspect)+0.5 && dy < half*max(1, 1/aspect)+0.5
 }
 
-// InView 는 화면 비율과 상관없이 카메라 반경 안에 있는 칸인지다.
-func (p *Player) InView(pt world.Point, base int) bool {
-	me, r := p.Position(), p.ViewRadius(base)
-	dx, dy := float64(pt.X-me.X), float64(pt.Y-me.Y)
-	return max(dx, -dx) <= r && max(dy, -dy) <= r
-}
-
 // RefillColorMoves 는 오늘 남은 블록 이동 횟수를 최대치 안에서 n 회 채운다. 이미 가득이면 false 다.
 func (p *Player) RefillColorMoves(today time.Time, n int) bool {
 	if !sameDay(p.ColorMovesDate, today) || p.ColorMovesUsed == 0 {

@@ -205,6 +205,22 @@ func TestRestyleCostsOnePerChangeAndResetIsFree(t *testing.T) {
 	}
 }
 
+func TestXRayRangeFollowsScreenShape(t *testing.T) {
+	f := newFixture(t)
+	f.me.AddEnergy(XRay, 1)
+	below, beside := pt(40, 61), pt(51, 40)
+	for _, c := range []struct {
+		to     world.Point
+		aspect float64
+	}{{below, 1}, {below, 2}, {beside, 0.5}, {pt(40, 62), 0.5}} {
+		_, err := f.svc.UseOnScreen(f.me, XRay, &c.to, c.aspect)
+		expect(t, err, apperr.TargetOutOfView)
+	}
+	if r := must[UseResponse](t)(f.svc.UseOnScreen(f.me, XRay, &below, 0.5)); r.Me.X != 40 || r.Me.Y != 61 {
+		t.Fatalf("got %+v", r)
+	}
+}
+
 func TestXRayTeleportsTwiceADay(t *testing.T) {
 	f := newFixture(t)
 	f.me.AddEnergy(XRay, 3)

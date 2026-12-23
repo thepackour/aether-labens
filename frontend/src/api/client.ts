@@ -74,5 +74,7 @@ export const api = {
   achievements: () => request<AchievementData>('GET', '/api/achievements'),
   /** 화면에 알린 업적을 기록해, 다시 접속해도 또 알리지 않게 한다. */
   seeAchievements: (ids: string[]) => request<unknown>('POST', '/api/achievements/seen', { ids }),
-  useItem: (item: string, target?: Point) => request<UseResult>('POST', '/api/items/use', { item, target }),
+  /** target 은 X선으로 갈 칸, aspect 는 화면의 가로/세로 비율 */
+  useItem: (item: string, target: Point | undefined, aspect: number) =>
+    request<UseResult>('POST', '/api/items/use', { item, target, aspect }),
 }

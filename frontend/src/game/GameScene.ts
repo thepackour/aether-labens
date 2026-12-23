@@ -8,7 +8,7 @@ import { blockStops } from './slide'
 import { WallTint } from './wallTint'
 import type { PlayerInfo, Point } from '../api/types'
 import { CellType, cellType, cellValue, isSolid } from './cell'
-import { onScreen } from './screenView'
+import { onScreen, viewHalf } from './screenView'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { colorOf, Palette } from './palette'
 
@@ -475,9 +475,11 @@ export class GameScene {
   private drawAim(t: number) {
     this.aimArea.clear()
     if (!this.aiming) return
-    const r = Math.floor(this.viewRadius)
+    const half = viewHalf(this.viewRadius, this.aspect)
+    // 화면 가장자리에서 테두리가 잘리지 않게 조금 안쪽에 그린다
+    const [w, h] = [half.x * TILE - 3, half.y * TILE - 3]
     this.aimArea
-      .rect((this.myCell.x - r) * TILE, (this.myCell.y - r) * TILE, (r * 2 + 1) * TILE, (r * 2 + 1) * TILE)
+      .rect((this.myCell.x + 0.5) * TILE - w, (this.myCell.y + 0.5) * TILE - h, w * 2, h * 2)
       .fill({ color: Palette.xray, alpha: 0.06 })
       .stroke({ width: 2, color: Palette.xray, alpha: 0.55 + 0.35 * Math.sin(t * 0.006) })
   }

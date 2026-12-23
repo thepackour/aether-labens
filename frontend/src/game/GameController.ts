@@ -136,7 +136,7 @@ export class GameController {
     this.busy = true
     const before = this.me
     try {
-      const result = await api.useItem(id, target)
+      const result = await api.useItem(id, target, this.scene.aspect)
       for (const c of result.collected) this.store.takeCrystal(c.x, c.y)
       this.setMe(result.me)
       if (id === 'xray') {
