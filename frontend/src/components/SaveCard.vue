@@ -105,6 +105,7 @@ p {
   line-height: 1.6;
   color: var(--text);
   word-break: keep-all;
+  text-wrap: balance;
 }
 .card :deep(.google),
 button {
