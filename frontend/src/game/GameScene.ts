@@ -319,16 +319,18 @@ export class GameScene {
     const glow = new Graphics().roundRect(3, 3, TILE - 6, TILE - 6, 6).fill({ color, alpha: 0.3 })
     glow.blendMode = 'add'
     const frame = new Graphics()
-    const a = 3
-    const b = TILE - 3
-    const len = 8
+    // 모서리 둥글기는 색상 블록(makeColor)과 맞춘다
+    const a = 4
+    const b = TILE - 4
+    const r = 6
+    const len = 9
     frame
-      .moveTo(a, a + len).lineTo(a, a).lineTo(a + len, a)
-      .moveTo(b - len, a).lineTo(b, a).lineTo(b, a + len)
-      .moveTo(b, b - len).lineTo(b, b).lineTo(b - len, b)
-      .moveTo(a + len, b).lineTo(a, b).lineTo(a, b - len)
-      .stroke({ width: 2.5, color, alpha: 0.95 })
-      .roundRect(TILE / 2 - 4, TILE / 2 - 4, 8, 8, 2)
+      .moveTo(a, a + len).lineTo(a, a + r).arcTo(a, a, a + r, a, r).lineTo(a + len, a)
+      .moveTo(b - len, a).lineTo(b - r, a).arcTo(b, a, b, a + r, r).lineTo(b, a + len)
+      .moveTo(b, b - len).lineTo(b, b - r).arcTo(b, b, b - r, b, r).lineTo(b - len, b)
+      .moveTo(a + len, b).lineTo(a + r, b).arcTo(a, b, a, b - r, r).lineTo(a, b - len)
+      .stroke({ width: 2.5, color, alpha: 0.95, cap: 'round' })
+      .roundRect(TILE / 2 - 4, TILE / 2 - 4, 8, 8, 3)
       .stroke({ width: 1.5, color, alpha: 0.7 })
     root.addChild(glow, frame)
     parent.addChild(root)
