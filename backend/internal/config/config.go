@@ -22,6 +22,8 @@ type Config struct {
 	Location         *time.Location
 	AllowedOrigins   []string
 	SnapshotInterval time.Duration
+	// ExpansionNeedsGoogle 이면 구글 계정을 연결한 사람만 맵 확장에 보탤 수 있다. 구글 로그인이 꺼져 있으면 쓰지 않는다.
+	ExpansionNeedsGoogle bool
 
 	// DB_URL 은 jdbc:mysql://host:3306/db 형식(Spring 버전과 같은 Secret)도 받는다. 비우면 메모리만 쓴다.
 	DBURL      string
@@ -54,6 +56,8 @@ func Load() Config {
 		DBPassword:       os.Getenv("DB_PASSWORD"),
 		GoogleClientID:   strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
 		GoogleCertsURL:   auth.GoogleCertsURL,
+
+		ExpansionNeedsGoogle: env("GAME_EXPANSION_GOOGLE_ONLY", "true") != "false",
 	}
 }
 

@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { api, ApiError } from '../api/client'
 import type { MyPlayer, ShopData, ShopOffer } from '../api/types'
 import { CATEGORIES, ITEMS, type CategoryId, type ItemInfo } from '../shop/items'
 import ConsolePanel from './ConsolePanel.vue'
+import DarkEnergyCard from './DarkEnergyCard.vue'
 import EnergyWave from './EnergyWave.vue'
 import FusionPanel from './FusionPanel.vue'
 
-const props = defineProps<{ start: CategoryId }>()
-const emit = defineEmits<{ close: []; bought: [me: MyPlayer]; fused: [me: MyPlayer] }>()
+/** mapChunks: 상점을 보는 동안 맵이 넓어지면 가격과 모금함을 다시 받는다 */
+const props = defineProps<{ start: CategoryId; mapChunks: number }>()
+const emit = defineEmits<{ close: []; link: []; bought: [me: MyPlayer]; fused: [me: MyPlayer] }>()
 
 const shop = shallowRef<ShopData | null>(null)
 const category = ref<CategoryId>(props.start)
@@ -80,6 +82,7 @@ async function fuse() {
 }
 
 onMounted(load)
+watch(() => props.mapChunks, load)
 </script>
 
 <template>
@@ -105,8 +108,20 @@ onMounted(load)
     <FusionPanel v-if="category === 'particle' && shop" :shop="shop" :busy="buying !== null" @fuse="fuse" />
 
     <div class="shelf" role="tabpanel">
+      <template v-if="category === 'expansion'">
+        <DarkEnergyCard
+          v-if="shop"
+          :expansion="shop.expansion"
+          :crystals="crystals"
+          :buying="buying !== null"
+          :bought="justBought === 'darkenergy'"
+          @buy="buy('darkenergy')"
+          @link="emit('link')"
+        />
+      </template>
       <article
         v-for="{ info, offer } in cards"
+        v-else
         :key="info.id"
         class="card"
         :class="{ locked: offer && !offer.onSale, bought: justBought === info.id }"

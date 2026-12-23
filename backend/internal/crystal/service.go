@@ -1,7 +1,7 @@
 package crystal
 
 import (
-	"math/rand/v2"
+	"math"
 	"time"
 
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
@@ -15,7 +15,8 @@ type Service struct {
 	Queue       *world.Queue
 	Broadcaster *realtime.Broadcaster
 	Location    *time.Location
-	Daily       int
+	// PerCell 은 한 칸에 뿌리는 양이다. 맵이 넓어져도 밀도가 같다.
+	PerCell float64
 	// Occupied 는 접속 중인 플레이어가 서 있는 칸인지다. player 패키지와 순환하지 않게 함수로 받는다.
 	Occupied func(world.Point) bool
 }
@@ -24,18 +25,24 @@ type Service struct {
 func (s *Service) Respawn(notify bool) error {
 	return s.Queue.Run(func() error {
 		s.Field.Clear()
-		w, h := s.World.Width(), s.World.Height()
-		for attempts := 0; s.Field.Len() < s.Daily && attempts < s.Daily*50; attempts++ {
-			p := world.Point{X: 1 + rand.IntN(w-2), Y: 1 + rand.IntN(h-2)}
-			if s.World.TypeAt(p) == world.Empty && !s.Occupied(p) {
-				s.Field.Add(p)
-			}
-		}
+		s.Scatter(world.Region{X0: 1, Y0: 1, X1: s.World.Width() - 1, Y1: s.World.Height() - 1})
 		if notify {
 			s.Broadcaster.Publish(realtime.Resync, map[string]string{"reason": "daily-crystals"})
 		}
 		return nil
 	})
+}
+
+// Scatter 는 구역의 빈칸에 넓이에 맞는 양의 재화를 더 뿌린다. 큐 안에서 부른다.
+func (s *Service) Scatter(r world.Region) {
+	n := int(math.Round(s.PerCell * float64(r.Area())))
+	want := s.Field.Len() + n
+	for attempts := 0; s.Field.Len() < want && attempts < n*50; attempts++ {
+		p := r.RandomPoint()
+		if s.World.TypeAt(p) == world.Empty && !s.Occupied(p) {
+			s.Field.Add(p)
+		}
+	}
 }
 
 // RunDaily 는 stop 이 닫힐 때까지 매일 0시에 Respawn 한다.

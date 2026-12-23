@@ -25,6 +25,7 @@ const (
 	CellChanged      = "cell-changed"
 	BlockMoved       = "block-moved"
 	BlockScored      = "block-scored"
+	WorldExpanded    = "world-expanded"
 	Resync           = "resync"
 	Hello            = "hello"
 )

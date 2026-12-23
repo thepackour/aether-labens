@@ -73,11 +73,14 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	}
 
 	a.World = world.Generate(cfg.WorldSeed, cfg.WidthChunks, cfg.HeightChunks)
+	// 확장된 맵이면 저장된 크기까지 먼저 넓힌다. 내용은 아래에서 저장된 청크로 덮는다.
+	for _, row := range savedChunks {
+		for !a.World.HasChunk(row.CX, row.CY) {
+			a.World.Expand(cfg.WorldSeed)
+		}
+	}
 	loaded := 0
 	for _, row := range savedChunks {
-		if !a.World.HasChunk(row.CX, row.CY) {
-			continue // 맵이 줄었으면 밖의 청크는 무시한다
-		}
 		c, err := world.LoadChunk(row.CX, row.CY, row.Cells)
 		if err != nil {
 			return nil, err
@@ -87,8 +90,8 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		}
 		loaded++
 	}
-	slog.Info("맵을 준비했습니다", "width", cfg.WidthChunks, "height", cfg.HeightChunks,
-		"fromDB", loaded, "generated", cfg.WidthChunks*cfg.HeightChunks-loaded)
+	slog.Info("맵을 준비했습니다", "width", a.World.WidthChunks(), "height", a.World.HeightChunks(),
+		"fromDB", loaded, "generated", len(a.World.Chunks())-loaded)
 
 	a.Queue = world.NewQueue()
 	a.Broadcaster = realtime.NewBroadcaster()
@@ -103,13 +106,15 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Broadcaster: a.Broadcaster, Location: cfg.Location, DailyMoves: cfg.DailyColorMoves,
 		ViewRadius: cfg.ViewRadius}
 	a.CrystalSvc = &crystal.Service{Field: a.Crystals, World: a.World, Queue: a.Queue, Broadcaster: a.Broadcaster,
-		Location: cfg.Location, Daily: cfg.DailyCrystals,
+		Location: cfg.Location, PerCell: crystalsPerCell(cfg),
 		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok }}
 	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
 
 	a.Shop = &shop.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
-		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius}
+		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius,
+		CrystalSvc: a.CrystalSvc, WorldSeed: cfg.WorldSeed,
+		ExpansionNeedsGoogle: cfg.ExpansionNeedsGoogle && cfg.GoogleClientID != ""}
 
 	if len(savedCrystals) == 0 {
 		if err := a.CrystalSvc.Respawn(false); err != nil {
@@ -127,6 +132,11 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 			Crystals: a.Crystals, Queue: a.Queue}
 	}
 	return a, nil
+}
+
+// crystalsPerCell 은 처음 크기의 맵(바깥벽 제외)에 하루 DailyCrystals 개가 놓이는 밀도다.
+func crystalsPerCell(cfg config.Config) float64 {
+	return float64(cfg.DailyCrystals) / float64((cfg.WidthChunks*world.ChunkSize-2)*(cfg.HeightChunks*world.ChunkSize-2))
 }
 
 // Start 는 주기 저장과 매일 재화 뿌리기를 시작한다.
