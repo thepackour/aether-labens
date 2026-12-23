@@ -19,9 +19,12 @@ export const LOOK_COLORS: readonly { name: string; value: number }[] = [
 /** 주변 이펙트. 번호 1 부터이고 0 은 없음이다. 개수는 백엔드 player.LookEffects 와 맞춘다. */
 export const LOOK_EFFECTS = ['반짝임', '파문', '오로라', '혜성'] as const
 
+/** 이동 빛 모양. 번호 1 부터이고 0 은 가운데 빛만 남는 기본이다. 개수는 백엔드 player.LookTrails 와 맞춘다. */
+export const LOOK_TRAILS = ['사인파'] as const
+
 export type LookSlot = keyof Look
 
-export const DEFAULT_LOOK: Look = { proton: 0, neutron: 0, electron: 0, orbit: 0, effect: 0 }
+export const DEFAULT_LOOK: Look = { proton: 0, neutron: 0, electron: 0, orbit: 0, effect: 0, trail: 0 }
 
 export const lookColor = (index: number, fallback: number): number => LOOK_COLORS[index - 1]?.value ?? fallback
 
