@@ -151,7 +151,7 @@ export class GlowTrail {
     const bins = Math.ceil(this.length / this.step) + 1
     this.strandEnergy = new Float32Array(bins)
     // 곡선은 벽에 막히지 않고 블록 위로 그대로 지나간다. 가운데 빛과 같은 영역을 더 촘촘한 캔버스로 덮는다.
-    this.strandScale = T / 16
+    this.strandScale = T / 32
     this.strandTex = new CanvasTexture(Math.ceil((this.nx * this.h) / this.strandScale), Math.ceil((this.ny * this.h) / this.strandScale))
     const toPx = (side: 1 | -1) => {
       const pts = new Float32Array((bins + 1) * 2)
@@ -366,7 +366,7 @@ export class GlowTrail {
     let lit = 0
     const W = e.length
     // 넓고 옅은 빛 → 가늘고 밝은 심
-    for (const [width, alphaMul, whiteMul] of [[0.24, 0.35, 0], [0.07, 1, 0.6]] as const) {
+    for (const [width, alphaMul, whiteMul] of [[0.12, 0.35, 0], [0.035, 1, 0.6]] as const) {
       ctx.lineWidth = (T * width) / this.strandScale
       for (const pts of this.strandPts) {
         for (let i = 0; i + 1 < W; i++) {
