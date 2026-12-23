@@ -169,6 +169,7 @@ func (s *Service) Me(p *Player) (MyResponse, error) {
 type AchievementsResponse struct {
 	Unlocked  map[string]time.Time `json:"unlocked"`
 	Collected int                  `json:"collected"`
+	Energies  int                  `json:"energies"` // 한 번이라도 얻은 에너지의 종류 수
 }
 
 func (s *Service) Achievements(p *Player) (AchievementsResponse, error) {
@@ -178,7 +179,7 @@ func (s *Service) Achievements(p *Player) (AchievementsResponse, error) {
 		if a.Unlocked == nil {
 			a.Unlocked = map[string]time.Time{}
 		}
-		out = AchievementsResponse{Unlocked: a.Unlocked, Collected: a.Collected}
+		out = AchievementsResponse{Unlocked: a.Unlocked, Collected: a.Collected, Energies: len(a.Energies)}
 		return nil
 	})
 	return out, err

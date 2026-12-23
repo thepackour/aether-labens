@@ -80,6 +80,23 @@ func TestStopsBeforeOtherPlayer(t *testing.T) {
 	}
 }
 
+func TestTryingToMoveWhileWalledInUnlocksSchrodinger(t *testing.T) {
+	f := newFixture(t)
+	f.w.Set(pt(41, 40), world.NewCell(world.Wall, 0))
+	f.w.Set(pt(39, 40), world.NewCell(world.Color, 0))
+	f.w.Set(pt(40, 41), world.NewCell(world.Cracked, 3))
+	other := player.New("p2", player.HashToken("u"), "other", 1, pt(40, 39))
+	f.repo.Save(other)
+	_ = f.psvc.Connect(other)
+	if r, _ := f.svc.MovePlayer(f.me, right); len(r.Me.NewAchievements) != 0 {
+		t.Fatalf("플레이어가 막은 것은 갇힌 것이 아니다: %v", r.Me.NewAchievements)
+	}
+	f.w.Set(pt(40, 39), world.NewCell(world.Wall, 0))
+	if r, _ := f.svc.MovePlayer(f.me, right); len(r.Me.NewAchievements) != 1 || r.Me.NewAchievements[0] != player.Schrodinger {
+		t.Fatalf("got %v", r.Me.NewAchievements)
+	}
+}
+
 func TestCrackedBlockBreaks(t *testing.T) {
 	f := newFixture(t)
 	f.w.Set(pt(43, 40), world.NewCell(world.Cracked, 2))

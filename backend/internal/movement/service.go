@@ -62,6 +62,8 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 		changed := []CellChange{}
 		if r.Moved() {
 			changed = s.applyHit(r.Hit)
+		} else if s.trapped(from) {
+			p.Unlock(player.Schrodinger)
 		}
 
 		points := append([]world.Point{from, r.End}, collected...)
@@ -138,6 +140,17 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 		return nil
 	})
 	return out, err
+}
+
+// trapped 는 사방이 벽이나 블록으로 막혀 스스로는 나갈 수 없는 칸인지다. 다른 플레이어가 막은 것은 세지 않는다.
+func (s *Service) trapped(pt world.Point) bool {
+	for _, d := range directions {
+		next := pt.Offset(d.DX, d.DY)
+		if s.World.InBounds(next) && !s.World.TypeAt(next).Solid() {
+			return false
+		}
+	}
+	return true
 }
 
 // applyHit: 금 간 블록에 부딪히면 내구도가 1 줄고, 0이 되면 부서져 빈칸이 된다.

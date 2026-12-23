@@ -27,7 +27,8 @@ type Player struct {
 	ColorMovesDate *time.Time // 날짜만 쓴다(게임 시간대 기준)
 	items          Items
 	achievements   Achievements
-	element        int // 원자 번호. 0 이면 수소다
+	goalTimes      []time.Time // 최근에 색 칸에 넣은 때
+	element        int         // 원자 번호. 0 이면 수소다
 	connections    int
 	dirty          bool
 

@@ -14,6 +14,9 @@ const (
 	XRayPerDay = 2
 	// UltravioletEnergy 는 자외선 에너지의 상품 이름이다. 빛나던 블록을 남이 넣으면 하나 돌려준다.
 	UltravioletEnergy = "ultraviolet"
+	VisibleEnergy     = "visible"
+	XRayEnergy        = "xray"
+	GammaEnergy       = "gamma"
 )
 
 // Items 는 상점에서 산 것들이다. DB 에는 JSON 한 칸으로 저장한다.
@@ -64,6 +67,7 @@ func (p *Player) ExtraMoves() int { return p.items.ExtraMoves }
 
 func (p *Player) AddExtraMove() {
 	p.items.ExtraMoves++
+	p.recordEnergy(GammaEnergy)
 	p.dirty = true
 }
 
@@ -74,6 +78,9 @@ func (p *Player) AddEnergy(id string, n int) {
 		p.items.Energy = map[string]int{}
 	}
 	p.items.Energy[id] += n
+	if n > 0 {
+		p.recordEnergy(id)
+	}
 	if p.items.Energy[id] <= 0 {
 		delete(p.items.Energy, id)
 	}

@@ -9,6 +9,10 @@ export interface AchievementInfo {
   description: string
   /** 에테르 결정을 이만큼 주워야 하는 업적 */
   crystals?: number
+  /** 에너지를 이만큼 종류별로 얻어야 하는 업적 */
+  energies?: number
+  /** 달성하기 전에는 이름과 조건을 숨긴다 */
+  hidden?: boolean
   /** 아직 게임에 없는 기능이라 달성할 수 없다 */
   pending?: boolean
 }
@@ -48,6 +52,9 @@ export const ACHIEVEMENTS: readonly AchievementInfo[] = [
   { id: 'interference', category: 'tutorial', name: '간섭', description: '이벤트에 참여', pending: true },
   { id: 'stabilization', category: 'tutorial', name: '안정화', description: '전자를 구매' },
   { id: 'contraction', category: 'challenge', name: '길이 수축', description: '50칸 이상의 거리를 한 번에 이동' },
+  { id: 'chain-reaction', category: 'challenge', name: '연쇄 반응', description: '1분 안에 색 블록 3개를 색 칸으로 이동' },
+  { id: 'spectrum', category: 'challenge', name: '전자기 스펙트럼', description: '일곱 가지 에너지를 모두 한 번씩 획득', energies: 7 },
+  { id: 'schrodinger', category: 'challenge', name: '슈뢰딩거의 고양이', description: '사방이 막혀 움직일 수 없는 곳에 갇히기', hidden: true },
   { id: 'quantum-leap', category: 'challenge', name: '양자 도약', description: 'X선 에너지를 소모하여 순간이동' },
   { id: 'excited', category: 'challenge', name: '들뜬 상태', description: '가시광선 에너지를 소모하여 커스터마이징' },
   { id: 'to-the-sun', category: 'challenge', name: '수소 모아 태양까지', description: '에테르 결정 100개 이상 수집', crystals: 100 },
