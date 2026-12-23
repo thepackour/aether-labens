@@ -110,9 +110,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           :style="{ '--c': info.color }"
         >
           <div class="visual">
-            <EnergyWave v-if="info.waves" class="wave" :waves="info.waves" :color="info.color" :width="230" :height="64" />
-            <!-- 저장소에 들어 있는 아이콘 파일이라 그대로 넣는다 -->
-            <span class="icon" v-html="info.icon" />
+            <EnergyWave v-if="info.waves" class="wave" preserveAspectRatio="none" :waves="info.waves" :color="info.color" :width="230" :height="64" />
+            <!-- 전자는 파장 대신 게임 안 모습처럼 궤도를 도는 점으로 그린다 -->
+            <svg v-else class="orbit" width="180" height="70" viewBox="-90 -35 180 70" aria-hidden="true">
+              <g v-for="tilt in [-14, 14]" :key="tilt" :transform="`rotate(${tilt})`">
+                <ellipse rx="78" ry="20" />
+                <circle :cx="tilt < 0 ? 55 : -55" :cy="tilt < 0 ? -14.2 : 14.2" r="8" class="halo" />
+                <circle :cx="tilt < 0 ? 55 : -55" :cy="tilt < 0 ? -14.2 : 14.2" r="3.5" />
+              </g>
+            </svg>
           </div>
           <div class="title">
             <h3>{{ info.name }}</h3>
@@ -145,6 +151,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr); /* 내용이 길어도 창이 화면을 넘지 않게 */
   place-items: center;
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
   background: rgba(4, 1, 12, 0.72);
@@ -261,28 +268,29 @@ nav button.on {
 .visual {
   position: relative;
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
   height: 92px;
   overflow: hidden;
 }
-.wave {
-  position: absolute;
-  opacity: 0.5;
+.visual > svg {
+  width: 100%;
 }
-.icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #0c051e 52%, transparent 72%);
-  color: var(--c);
-  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--c) 60%, transparent));
+.wave :deep(path) {
+  vector-effect: non-scaling-stroke;
 }
-.icon :deep(svg) {
-  width: 38px;
-  height: 38px;
+.orbit ellipse {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 1.2;
+  opacity: 0.45;
+}
+.orbit circle {
+  fill: #f2fdff;
+}
+.orbit .halo {
+  fill: var(--c);
+  opacity: 0.35;
 }
 .title {
   display: flex;
