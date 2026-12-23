@@ -242,7 +242,7 @@ backend/
 | GET | `/api/stream?token=` | SSE. `player-joined`, `player-left`, `player-moved`, `player-updated`, `player-teleported`, `cell-changed`, `block-moved`, `block-scored`, `resync` |
 
 칸 종류 번호(상위 4비트)는 빈칸 0, 벽 1, 금 간 블록 2, 색상 블록 3, 색 칸 4 로 정했습니다. 재화는 칸 데이터와 따로 둡니다.
-색상 블록은 재화가 놓인 칸 앞에서도 멈추고, 금 간 블록에 부딪히면 플레이어와 똑같이 내구도를 깎습니다.
+색상 블록은 재화가 놓인 칸 앞에서도 멈추고, 금 간 블록에 부딪히면 플레이어와 똑같이 내구도를 깎습니다. 이미 붙어 있어 한 칸도 움직이지 못했을 때는 플레이어도 색상 블록도 내구도를 깎지 않습니다.
 
 ### 로그인: 게스트 먼저, 구글은 나중에
 
