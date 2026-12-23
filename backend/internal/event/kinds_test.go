@@ -78,7 +78,7 @@ func TestPathRanksByMovesOverTheShortest(t *testing.T) {
 	}
 }
 
-func TestBetWinnerTakesEveryStake(t *testing.T) {
+func TestBetWinnerTakesAsMuchAsStaked(t *testing.T) {
 	s := maze(t)
 	a, b, c := join(s, "a", pt(40, 40)), join(s, "b", pt(34, 34)), join(s, "c", pt(46, 46))
 	open(t, s, "bet")
@@ -109,8 +109,26 @@ func TestBetWinnerTakesEveryStake(t *testing.T) {
 		move(s, c, *to)
 	}
 	slideTo(s, b, target)
-	if s.now != nil || moves(s, a) != 5 || moves(s, b) != 15 || moves(s, c) != 1 {
+	if s.now != nil || moves(s, a) != 7 || moves(s, b) != 13 || moves(s, c) != 1 {
 		t.Fatalf("a %d, b %d, c %d", moves(s, a), moves(s, b), moves(s, c))
+	}
+}
+
+func TestWinnings(t *testing.T) {
+	for _, c := range []struct{ winMoves, winCrystals, loseMoves, loseCrystals, moves, crystals int }{
+		{1, 0, 5, 0, 1, 0},    // 적게 걸면 적게 딴다
+		{5, 0, 1, 0, 1, 0},    // 상대가 건 것보다 많이 딸 수는 없다
+		{3, 0, 0, 50, 0, 30},  // 다른 것을 걸었으면 1회를 결정 10개로 친다
+		{0, 20, 5, 0, 2, 0},   //
+		{0, 30, 3, 30, 0, 30}, // 같은 것을 먼저 가져간다
+		{2, 30, 5, 10, 4, 10}, // 모자란 만큼만 다른 것으로 채운다
+		{5, 50, 5, 50, 5, 50}, //
+		{5, 50, 0, 0, 0, 0},   // 걸지 않은 사람은 잃지 않는다
+	} {
+		m, n := winnings(&Entry{Stake: c.winMoves, CrystalStake: c.winCrystals}, &Entry{Stake: c.loseMoves, CrystalStake: c.loseCrystals})
+		if m != c.moves || n != c.crystals {
+			t.Errorf("%+v: got %d moves, %d crystals", c, m, n)
+		}
 	}
 }
 
@@ -151,7 +169,7 @@ func TestBetCrystalsAlone(t *testing.T) {
 		t.Fatalf("a %d, b %d, c %d", a.Crystals, b.Crystals, c.Crystals)
 	}
 	slideTo(s, a, s.now.targets[0])
-	if s.now != nil || a.Crystals != 85 || b.Crystals != 0 || moves(s, a) != 10 {
+	if s.now != nil || a.Crystals != 65 || b.Crystals != 20 || moves(s, a) != 10 {
 		t.Fatalf("a %d, b %d, a moves %d", a.Crystals, b.Crystals, moves(s, a))
 	}
 }

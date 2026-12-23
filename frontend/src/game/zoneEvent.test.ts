@@ -41,6 +41,7 @@ describe('zoneEvent', () => {
     expect(resultOf('bet', entry('a'))).toBe('-')
     expect(rewardText('bet', entry('a', { moveReward: 8 }))).toBe('블록 이동 +8')
     expect(rewardText('bet', entry('a', { moveReward: 8, reward: 40 }))).toBe('블록 이동 +8 · 에테르 결정 +40')
+    expect(rewardText('bet', entry('a', { reward: -30 }))).toBe('에테르 결정 −30')
     expect(rewardText('coop', entry('a', { reward: 8 }))).toBe('에테르 결정 +8')
     expect(rewardText('path', entry('a'))).toBeNull()
   })

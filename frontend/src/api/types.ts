@@ -173,9 +173,9 @@ export interface ZoneEntry {
   stake: number
   /** 베팅: 건 에테르 결정 */
   crystalStake: number
-  /** 받은 에테르 결정 */
+  /** 받은 에테르 결정. 베팅에서 잃었으면 음수 */
   reward: number
-  /** 베팅: 받은 블록 이동 횟수 */
+  /** 베팅: 따거나(양수) 잃은(음수) 블록 이동 횟수 */
   moveReward: number
 }
 

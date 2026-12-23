@@ -80,8 +80,8 @@ type Entry struct {
 	Done         bool   `json:"done"`         // 목표 칸에 멈췄는지
 	Stake        int    `json:"stake"`        // 베팅: 건 블록 이동 횟수
 	CrystalStake int    `json:"crystalStake"` // 베팅: 건 에테르 결정
-	Reward       int    `json:"reward"`       // 받은 에테르 결정
-	MoveReward   int    `json:"moveReward"`   // 베팅: 받은 블록 이동 횟수
+	Reward       int    `json:"reward"`       // 받은 에테르 결정. 베팅에서 잃었으면 음수
+	MoveReward   int    `json:"moveReward"`   // 베팅: 따거나(양수) 잃은(음수) 블록 이동 횟수
 
 	order int // 목표 칸에 멈춘 순서
 }

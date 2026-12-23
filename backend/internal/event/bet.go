@@ -9,7 +9,7 @@ import (
 	"github.com/thepackour/aether-labens/backend/internal/world"
 )
 
-// 일일 횟수 베팅: 오늘 남은 블록 이동 횟수와 에테르 결정을 걸고, 목표 칸에 먼저 멈춘 사람이 모두 가진다.
+// 일일 횟수 베팅: 오늘 남은 블록 이동 횟수와 에테르 결정을 걸고, 목표 칸에 먼저 멈춘 사람이 나머지 사람에게서 자기가 건 만큼씩 가져간다.
 // 건 것은 경주가 시작될 때 빼고, 아무도 멈추지 못하면 돌려준다.
 const (
 	bettingTime = 15 * time.Second
@@ -106,28 +106,37 @@ func (s *Service) movedBet(p *player.Player) *world.Point {
 }
 
 func (s *Service) finishBet() {
-	moves, crystals := 0, 0
 	var winner *Entry
 	for _, x := range s.now.entries {
-		moves += x.Stake
-		crystals += x.CrystalStake
 		if x.Done {
 			winner = x
 		}
 	}
-	if winner != nil {
-		s.pay(winner, moves, crystals)
-		return
+	for _, x := range s.now.entries {
+		if winner != nil && x != winner {
+			moves, crystals := winnings(winner, x)
+			winner.MoveReward += moves
+			winner.Reward += crystals
+			x.MoveReward, x.Reward = -moves, -crystals
+		}
 	}
-	for _, x := range s.now.entries { // 아무도 멈추지 못했으면 저마다 돌려받는다
-		s.pay(x, x.Stake, x.CrystalStake)
+	// 건 것은 저마다 돌려받고, 거기에 따거나 잃은 만큼을 더한다
+	for _, x := range s.now.entries {
+		if p, ok := s.Players.ByID(x.ID); ok {
+			p.AddColorMoves(s.PlayerSvc.Today(), x.Stake+x.MoveReward)
+			p.AddCrystals(x.CrystalStake + x.Reward)
+		}
 	}
 }
 
-func (s *Service) pay(x *Entry, moves, crystals int) {
-	if p, ok := s.Players.ByID(x.ID); ok {
-		p.AddColorMoves(s.PlayerSvc.Today(), moves)
-		p.AddCrystals(crystals)
-		x.MoveReward, x.Reward = moves, crystals
-	}
+// winnings 는 이긴 사람이 진 사람에게서 가져가는 양이다. 자기가 건 만큼까지만 가져가므로, 많이 걸수록 많이 딴다.
+// 서로 다른 것을 걸었으면 블록 이동 1회를 결정 crystalUnit 개로 친다.
+func winnings(winner, loser *Entry) (moves, crystals int) {
+	moves = min(winner.Stake, loser.Stake)
+	units := min(winner.CrystalStake, loser.CrystalStake) / crystalUnit
+	left := winner.Stake + winner.CrystalStake/crystalUnit - moves - units
+	extra := min(left, loser.Stake-moves)
+	moves += extra
+	units += min(left-extra, loser.CrystalStake/crystalUnit-units)
+	return moves, units * crystalUnit
 }

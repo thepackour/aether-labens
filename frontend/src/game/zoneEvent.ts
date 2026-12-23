@@ -18,10 +18,11 @@ export function resultOf(kind: string, p: ZoneEntry): string {
   return String(p.count)
 }
 
-/** 받은 보상. 결정 이벤트는 주운 개수가 곧 보상이라 따로 적지 않는다. */
+/** 받은 보상이나 베팅에서 잃은 것. 결정 이벤트는 주운 개수가 곧 보상이라 따로 적지 않는다. */
 export function rewardText(kind: string, p: ZoneEntry): string | null {
   if (kind === 'crystals') return null
-  return [p.moveReward && `블록 이동 +${p.moveReward}`, p.reward && `에테르 결정 +${p.reward}`].filter(Boolean).join(' · ') || null
+  const signed = (n: number) => (n > 0 ? `+${n}` : `−${-n}`)
+  return [p.moveReward && `블록 이동 ${signed(p.moveReward)}`, p.reward && `에테르 결정 ${signed(p.reward)}`].filter(Boolean).join(' · ') || null
 }
 
 /** 아직 아무도 멈추지 않은 목표 칸 가운데 가장 가까운 칸까지의 거리와 방향 */
