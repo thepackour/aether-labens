@@ -27,6 +27,7 @@ type Player struct {
 	ColorMovesDate *time.Time // 날짜만 쓴다(게임 시간대 기준)
 	items          Items
 	achievements   Achievements
+	element        int // 원자 번호. 0 이면 수소다
 	connections    int
 	dirty          bool
 
@@ -63,14 +64,14 @@ func (p *Player) MoveTo(pos world.Point) {
 	}
 }
 
-// Score 는 캐릭터 원소(수소 → 헬륨 → …)를 정하는 점수다. 색상 블록을 같은 색 칸에 넣으면 오른다.
+// Score 는 다음 원소로 핵융합하는 데 필요한 점수다. 색상 블록을 같은 색 칸에 넣으면 오른다.
 func (p *Player) Score() int { return p.score }
 
 func (p *Player) AddScore(n int) {
 	if n != 0 {
 		p.score += n
 		p.dirty = true
-		p.unlockByScore()
+		p.unlockFirstGoal()
 	}
 }
 

@@ -28,6 +28,8 @@ var (
 	ElectronLimit         = Code{"ELECTRON_LIMIT", http.StatusConflict, "지금 원소가 가질 수 있는 전자를 모두 가졌어요."}
 	AlreadyFunded         = Code{"ALREADY_FUNDED", http.StatusConflict, "이번 확장에는 이미 보탰어요. 맵이 넓어지면 다시 살 수 있어요."}
 	GoogleRequired        = Code{"GOOGLE_REQUIRED", http.StatusForbidden, "구글 계정을 연결하면 살 수 있어요."}
+	FusionParticleLimit   = Code{"FUSION_PARTICLE_LIMIT", http.StatusConflict, "다음 핵융합에 필요한 만큼 모두 가졌어요."}
+	FusionNotReady        = Code{"FUSION_NOT_READY", http.StatusConflict, "핵융합에 필요한 점수나 입자가 모자라요."}
 	EnergyNotOwned        = Code{"ENERGY_NOT_OWNED", http.StatusConflict, "가진 에너지가 없어요."}
 	MovesAlreadyFull      = Code{"MOVES_ALREADY_FULL", http.StatusConflict, "블록 이동 횟수가 이미 가득해요."}
 	NoBlockNearby         = Code{"NO_BLOCK_NEARBY", http.StatusConflict, "주변에 색 블록이 없어요."}

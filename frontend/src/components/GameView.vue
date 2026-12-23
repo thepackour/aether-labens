@@ -6,7 +6,7 @@ import { api } from '../api/client'
 import type { MyPlayer } from '../api/types'
 import { dismissedStore, shopPromptedStore, shouldOfferSave } from '../auth/savePrompt'
 import { GameController, type HudState } from '../game/GameController'
-import type { EnergyId } from '../shop/items'
+import type { CategoryId, EnergyId } from '../shop/items'
 import AchievementNotice from './AchievementNotice.vue'
 import AchievementsView from './AchievementsView.vue'
 import CustomizeView from './CustomizeView.vue'
@@ -68,6 +68,18 @@ function useEnergy(id: EnergyId) {
   else controller?.useEnergy(id)
 }
 
+const shopCategory = ref<CategoryId>('energy')
+function openShop(category: CategoryId) {
+  shopCategory.value = category
+  panel.value = 'shop'
+}
+
+/** 상점을 닫아 캐릭터가 바뀌는 연출과 업적 알림을 바로 보여 준다. */
+function fused(me: MyPlayer) {
+  panel.value = null
+  controller?.applyPurchase(me)
+}
+
 function closeShop() {
   panel.value = null
   // 상점을 처음 쓴 게스트에게 한 번만 저장을 권한다
@@ -122,7 +134,8 @@ onBeforeUnmount(() => {
       :can-save="googleClientId !== ''"
       @leave="requestLeave"
       @save="saveCard = 'save'"
-      @shop="panel = 'shop'"
+      @shop="openShop('energy')"
+      @fusion="openShop('particle')"
       @customize="panel = 'customize'"
       @achievements="panel = 'achievements'"
     />
@@ -162,15 +175,17 @@ onBeforeUnmount(() => {
       <ShopView
         v-if="panel === 'shop'"
         :map-chunks="(hud.world?.widthChunks ?? 0) * (hud.world?.heightChunks ?? 0)"
+        :start="shopCategory"
         @close="closeShop"
         @link="linkFromShop"
         @bought="(me) => controller?.applyPurchase(me)"
+        @fused="fused"
       />
       <CustomizeView
         v-else-if="panel === 'customize' && hud.me"
         :me="hud.me"
         @close="panel = null"
-        @shop="panel = 'shop'"
+        @shop="openShop('energy')"
         @applied="(me) => controller?.applyPurchase(me)"
       />
       <AchievementsView v-else-if="panel === 'achievements'" @close="panel = null" />

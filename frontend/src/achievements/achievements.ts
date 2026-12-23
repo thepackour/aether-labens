@@ -1,4 +1,4 @@
-import { atomOf, MAX_ATOMIC_NUMBER, scoreFor } from '../game/atom'
+import { atomOf, MAX_ATOMIC_NUMBER } from '../game/atom'
 
 /** 이름(id)과 달성 조건은 백엔드 internal/player/achievements.go 와 맞춘다. 달성 여부는 서버가 정한다. */
 export interface AchievementInfo {
@@ -30,8 +30,8 @@ export function withRo(word: string): string {
 /** 원소마다 하나씩: 수소 핵융합(헬륨), 헬륨 핵융합(리튬) … */
 const fusions: AchievementInfo[] = Array.from({ length: MAX_ATOMIC_NUMBER - 1 }, (_, i) => {
   const number = i + 2
-  const before = atomOf(scoreFor(number - 1))
-  const after = atomOf(scoreFor(number))
+  const before = atomOf(number - 1)
+  const after = atomOf(number)
   return {
     id: `fusion-${number}`,
     category: 'element',
@@ -50,6 +50,7 @@ export const ACHIEVEMENTS: readonly AchievementInfo[] = [
   { id: 'contraction', category: 'challenge', name: '길이 수축', description: '50칸 이상의 거리를 한 번에 이동' },
   { id: 'quantum-leap', category: 'challenge', name: '양자 도약', description: 'X선 에너지를 소모하여 순간이동' },
   { id: 'excited', category: 'challenge', name: '들뜬 상태', description: '가시광선 에너지를 소모하여 커스터마이징' },
+  { id: 'expanding', category: 'challenge', name: '우주 팽창', description: '암흑 에너지를 구매' },
   { id: 'to-the-sun', category: 'challenge', name: '수소 모아 태양까지', description: '에테르 결정 100개 이상 수집', crystals: 100 },
   ...fusions,
 ]

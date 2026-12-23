@@ -17,6 +17,9 @@ func TestDarkEnergyExpandsWorldWhenGoalIsMet(t *testing.T) {
 	if e := r.Expansion; r.Me.Crystals != 980 || e.Funded != 1 || e.Goal != 3 || !e.Joined || e.WidthChunks != 3 {
 		t.Fatalf("got %+v", r)
 	}
+	if done := f.me.Achievements().Unlocked; done[player.Expanding].IsZero() || done[player.EtherMerch].IsZero() {
+		t.Fatalf("업적 %v", done)
+	}
 	// 한 확장에 한 번만 살 수 있다
 	_, err := f.svc.Buy(f.me, DarkEnergy)
 	expect(t, err, apperr.AlreadyFunded)

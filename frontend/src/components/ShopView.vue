@@ -6,13 +6,14 @@ import { CATEGORIES, ITEMS, type CategoryId, type ItemInfo } from '../shop/items
 import ConsolePanel from './ConsolePanel.vue'
 import DarkEnergyCard from './DarkEnergyCard.vue'
 import EnergyWave from './EnergyWave.vue'
+import FusionPanel from './FusionPanel.vue'
 
 /** mapChunks: 상점을 보는 동안 맵이 넓어지면 가격과 모금함을 다시 받는다 */
-const props = defineProps<{ mapChunks: number }>()
-const emit = defineEmits<{ close: []; link: []; bought: [me: MyPlayer] }>()
+const props = defineProps<{ start: CategoryId; mapChunks: number }>()
+const emit = defineEmits<{ close: []; link: []; bought: [me: MyPlayer]; fused: [me: MyPlayer] }>()
 
 const shop = shallowRef<ShopData | null>(null)
-const category = ref<CategoryId>('energy')
+const category = ref<CategoryId>(props.start)
 const buying = ref<string | null>(null)
 /** 방금 산 상품. 카드가 한 번 빛난다. */
 const justBought = ref<string | null>(null)
@@ -37,7 +38,8 @@ function ownedLabel(info: ItemInfo, o: ShopOffer): string {
 /** 살 수 없는 까닭. 살 수 있으면 null */
 function blocked(o: ShopOffer): string | null {
   if (!o.onSale) return '준비 중'
-  if (isFull(o)) return '최대 보유'
+  if (o.max === 0) return '필요 없음'
+  if (isFull(o)) return o.id === 'electron' ? '최대 보유' : '다 모음'
   return null
 }
 
@@ -59,6 +61,19 @@ async function buy(id: string) {
     shop.value = await api.buy(id)
     justBought.value = id
     emit('bought', shop.value.me)
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : '서버에 연결할 수 없습니다.'
+  } finally {
+    buying.value = null
+  }
+}
+
+async function fuse() {
+  if (buying.value) return
+  buying.value = 'fusion'
+  error.value = null
+  try {
+    emit('fused', (await api.fuse()).me)
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '서버에 연결할 수 없습니다.'
   } finally {
@@ -90,6 +105,8 @@ watch(() => props.mapChunks, load)
       </button>
     </nav>
 
+    <FusionPanel v-if="category === 'particle' && shop" :shop="shop" :busy="buying !== null" @fuse="fuse" />
+
     <div class="shelf" role="tabpanel">
       <template v-if="category === 'expansion'">
         <DarkEnergyCard
@@ -112,6 +129,12 @@ watch(() => props.mapChunks, load)
       >
         <div class="visual">
           <EnergyWave v-if="info.waves" class="wave" preserveAspectRatio="none" :waves="info.waves" :color="info.color" :width="230" :height="64" />
+          <!-- 핵자는 게임 안 원자핵처럼 빛나는 공으로 그린다 -->
+          <svg v-else-if="info.id !== 'electron'" class="nucleon" width="180" height="70" viewBox="-90 -35 180 70" aria-hidden="true">
+            <circle r="30" class="halo" />
+            <circle r="17" class="ball" />
+            <circle cx="-5" cy="-6" r="5.5" class="shine" />
+          </svg>
           <!-- 전자는 파장 대신 게임 안 모습처럼 궤도를 도는 점으로 그린다 -->
           <svg v-else class="orbit" width="180" height="70" viewBox="-90 -35 180 70" aria-hidden="true">
             <g v-for="tilt in [-14, 14]" :key="tilt" :transform="`rotate(${tilt})`">
@@ -213,6 +236,17 @@ nav button.on {
 }
 .wave :deep(path) {
   vector-effect: non-scaling-stroke;
+}
+.nucleon .halo {
+  fill: var(--c);
+  opacity: 0.16;
+}
+.nucleon .ball {
+  fill: var(--c);
+}
+.nucleon .shine {
+  fill: #fff;
+  opacity: 0.5;
 }
 .orbit ellipse {
   fill: none;

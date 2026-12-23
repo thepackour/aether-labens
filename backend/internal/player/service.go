@@ -26,6 +26,7 @@ type Response struct {
 	X          int    `json:"x"`
 	Y          int    `json:"y"`
 	Score      int    `json:"score"`
+	Element    int    `json:"element"` // 원자 번호
 	Electrons  int    `json:"electrons"`
 	Look       Look   `json:"look"`
 }
@@ -38,6 +39,7 @@ type MyResponse struct {
 	X              int     `json:"x"`
 	Y              int     `json:"y"`
 	Score          int     `json:"score"`
+	Element        int     `json:"element"`
 	Crystals       int     `json:"crystals"`
 	ColorMovesLeft int     `json:"colorMovesLeft"`
 	ColorMovesMax  int     `json:"colorMovesMax"`
@@ -58,7 +60,7 @@ type MyResponse struct {
 
 func ToResponse(p *Player) Response {
 	pos := p.Position()
-	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(),
+	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(), Element: p.Element(),
 		Electrons: p.Electrons(), Look: p.Look()}
 }
 
@@ -227,7 +229,7 @@ func (s *Service) ToMyResponse(p *Player, token *string) MyResponse {
 	if unseen == nil {
 		unseen = []string{}
 	}
-	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(),
+	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(), Element: p.Element(),
 		Crystals: p.Crystals, ColorMovesLeft: p.ColorMovesLeft(s.Today(), s.DailyMoves),
 		ColorMovesMax: p.ColorMovesLimit(s.DailyMoves), Electrons: items.Electrons, Look: items.Look, ViewRadius: p.ViewRadius(s.ViewRadius),
 		Energy: items.Energy, Glowing: items.Glowing, XRayLeft: p.XRayLeft(s.Today()),

@@ -1,5 +1,6 @@
 /**
- * 원자 번호 순서. 점수가 오르면 수소에서 시작해 다음 원소로 업그레이드된다.
+ * 원자 번호 순서. 수소에서 시작해, 점수를 채우고 양성자와 중성자를 사서 핵융합하면 다음 원소가 된다.
+ * 점수 경계와 중성자 수는 백엔드 internal/player/atom.go 와 맞춘다.
  * 중성자 수는 자연에 가장 많은 동위원소 기준.
  */
 const ELEMENTS: readonly (readonly [symbol: string, name: string, neutrons: number])[] = [
@@ -11,9 +12,9 @@ const ELEMENTS: readonly (readonly [symbol: string, name: string, neutrons: numb
 
 export const MAX_ATOMIC_NUMBER = ELEMENTS.length
 
-/** 헬륨이 되는 점수. 그다음 경계부터는 GROWTH 배씩 커진다. */
+/** 헬륨 핵융합에 필요한 점수. 그다음 경계부터는 GROWTH 배씩 커진다. */
 const FIRST_UPGRADE = 5
-const GROWTH = 2
+const GROWTH = 1.3
 
 export interface Atom {
   /** 원자 번호 = 양성자 수 */
@@ -21,25 +22,20 @@ export interface Atom {
   symbol: string
   name: string
   neutrons: number
-  /** 이 원소가 되는 점수 */
+  /** 이 원소가 되는 데 필요했던 점수 */
   from: number
-  /** 다음 원소가 되는 점수. 마지막 원소면 null */
+  /** 다음 원소가 되는 데 필요한 점수. 마지막 원소면 null */
   next: number | null
 }
 
-/** 이 원자 번호가 되는 데 필요한 점수: 0, 5, 10, 20, 40, 80 … */
+/** 이 원자 번호가 되는 데 필요한 점수: 0, 5, 7, 8, 11, 14 … */
 export function scoreFor(atomicNumber: number): number {
-  return atomicNumber <= 1 ? 0 : FIRST_UPGRADE * GROWTH ** (atomicNumber - 2)
+  return atomicNumber <= 1 ? 0 : Math.round(FIRST_UPGRADE * GROWTH ** (atomicNumber - 2))
 }
 
-export function atomicNumberOf(score: number): number {
-  let n = 1
-  while (n < MAX_ATOMIC_NUMBER && score >= scoreFor(n + 1)) n++
-  return n
-}
-
-export function atomOf(score: number): Atom {
-  const number = atomicNumberOf(score)
+/** 원자 번호로 원소를 찾는다. 원소는 서버가 정하고, 점수만으로는 올라가지 않는다(상점의 핵융합). */
+export function atomOf(atomicNumber: number): Atom {
+  const number = Math.min(Math.max(1, atomicNumber), MAX_ATOMIC_NUMBER)
   const [symbol, name, neutrons] = ELEMENTS[number - 1]
   return {
     number,

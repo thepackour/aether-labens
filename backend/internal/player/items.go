@@ -19,6 +19,8 @@ const (
 // Items 는 상점에서 산 것들이다. DB 에는 JSON 한 칸으로 저장한다.
 type Items struct {
 	Electrons    int            `json:"electrons,omitempty"`
+	Protons      int            `json:"protons,omitempty"` // 다음 핵융합에 쓸 입자
+	Neutrons     int            `json:"neutrons,omitempty"`
 	ExtraMoves   int            `json:"extraMoves,omitempty"`  // 감마선으로 늘린 일일 블록 이동 횟수
 	Energy       map[string]int `json:"energy,omitempty"`      // 아직 쓰지 않은 에너지 개수
 	Glowing      []world.Point  `json:"glowing,omitempty"`     // 자외선으로 빛나는 색상 블록 위치

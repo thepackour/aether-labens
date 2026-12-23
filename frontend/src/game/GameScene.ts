@@ -514,7 +514,7 @@ export class GameScene {
       } else if (!view.anim) {
         view.x = player.x
         view.y = player.y
-        view.atom.setScore(player.score, this.time)
+        view.atom.setElement(player.element, this.time)
       }
       if (view) {
         this.setElectrons(view, player.electrons)
@@ -531,7 +531,7 @@ export class GameScene {
     const color = colorOf(Palette.players, player.colorIndex)
     const isMe = player.id === this.myId
     const root = new Container()
-    const atom = new AtomView(color, isMe, player.score, player.electrons, player.look)
+    const atom = new AtomView(color, isMe, player.element, player.electrons, player.look)
     root.addChild(atom.root)
     const label = new Text({
       text: player.name,
@@ -629,7 +629,7 @@ export class GameScene {
           view.anim = undefined
           // 업그레이드는 도착한 다음에 보여 준다
           const player = this.store.players.get(id)
-          if (player) view.atom.setScore(player.score, t)
+          if (player) view.atom.setElement(player.element, t)
           anim.done()
         }
       }

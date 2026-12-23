@@ -59,6 +59,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/moves/block", s.authed(s.moveBlock))
 	mux.HandleFunc("GET /api/shop", s.authed(s.shopList))
 	mux.HandleFunc("POST /api/shop/buy", s.authed(s.shopBuy))
+	mux.HandleFunc("POST /api/fusion", s.authed(s.fuse))
 	mux.HandleFunc("POST /api/items/use", s.authed(s.useItem))
 	mux.HandleFunc("POST /api/look", s.authed(s.restyle))
 	mux.HandleFunc("GET /api/achievements", s.authed(s.achievements))
