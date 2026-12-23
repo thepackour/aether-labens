@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,7 +121,8 @@ func TestAPI(t *testing.T) {
 	if status != 200 || moved["collected"] == nil || moved["changedCells"] == nil || moved["eventId"] == nil {
 		t.Fatalf("move %d %v", status, moved)
 	}
-	expectEvent(t, events, "player-moved")
+	// 시작 위치가 무작위라, 금 간 블록에 부딪히면 cell-changed 가 먼저 온다
+	expectEvent(t, events, "player-moved", "cell-changed")
 
 	if status, body := call(t, "POST", srv.URL+"/api/moves/block", token, `{"x":0,"y":0,"direction":"UP"}`); status != 400 || body["code"] != "NOT_A_COLOR_BLOCK" {
 		t.Fatalf("block %d %v", status, body)
@@ -130,15 +132,22 @@ func TestAPI(t *testing.T) {
 	}
 }
 
-func expectEvent(t *testing.T, events <-chan string, want string) {
+// expectEvent 는 want 이벤트를 기다린다. 그 전에 오는 skip 이벤트는 넘긴다.
+func expectEvent(t *testing.T, events <-chan string, want string, skip ...string) {
 	t.Helper()
-	select {
-	case got := <-events:
-		if got != want {
-			t.Fatalf("event %q, want %q", got, want)
+	timeout := time.After(3 * time.Second)
+	for {
+		select {
+		case got := <-events:
+			if got == want {
+				return
+			}
+			if !slices.Contains(skip, got) {
+				t.Fatalf("event %q, want %q", got, want)
+			}
+		case <-timeout:
+			t.Fatalf("no %q event", want)
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatalf("no %q event", want)
 	}
 }
 
