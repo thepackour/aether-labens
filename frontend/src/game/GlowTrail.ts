@@ -21,6 +21,9 @@ export const GLOW = {
   intensity: 1.6,
 }
 
+/** 멈춘 뒤 양옆 곡선을 출발점부터 끝까지 지우는 데 걸리는 시간(ms) */
+const STRAND_ERASE_MS = 520
+
 interface Mover {
   x: number
   y: number
@@ -338,9 +341,8 @@ export class GlowTrail {
     for (let i = 0; i < e.length; i++) e[i] *= decay
     if (this.moving) return
     // 멈춘 뒤엔 출발점에서 도착점 쪽으로 차례로 지운다(중간에서 멈추지 않고 끝까지)
-    const ERASE_MS = 520
     this.strandEraseTime += dt
-    const k = Math.min(1, this.strandEraseTime / ERASE_MS)
+    const k = Math.min(1, this.strandEraseTime / STRAND_ERASE_MS)
     const eased = k * k * (3 - 2 * k)
     this.strandTail = -T * 0.8 + (this.length + T * 1.6) * eased
   }
@@ -356,7 +358,6 @@ export class GlowTrail {
     ctx.globalCompositeOperation = 'lighten'
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    let lit = 0
     const W = e.length
     // 넓고 옅은 빛 → 가늘고 밝은 심
     for (const [width, alphaMul, whiteMul] of [[0.12, 0.35, 0], [0.035, 1, 0.6]] as const) {
@@ -384,8 +385,8 @@ export class GlowTrail {
       }
     }
     this.strandTex.texture.source.update()
-    lit = this.moving || this.strandTail < this.length + T * 0.8 ? 1 : 0
-    return lit
+    // 지우개 위치로 판단하면 소수점 오차 때문에 끝나지 않는 이동이 있어, 지난 시간으로 판단한다
+    return this.moving || this.strandEraseTime < STRAND_ERASE_MS ? 1 : 0
   }
 
   /** 격자 칸마다 가장 가까운 벽까지의 거리로 wallFade 를 채운다. */
