@@ -1,10 +1,10 @@
 /** 이름은 백엔드 internal/shop/catalog.go 와 맞춘다. 가격과 보유 개수는 서버가 준다. */
-export type ItemId = 'electron' | EnergyId
+export type ItemId = 'electron' | 'darkenergy' | EnergyId
 export type EnergyId = 'radio' | 'microwave' | 'infrared' | 'visible' | 'ultraviolet' | 'xray' | 'gamma'
 
 export interface ItemInfo {
   id: ItemId
-  category: 'particle' | 'energy'
+  category: 'particle' | 'energy' | 'expansion'
   name: string
   description: string
   color: string
@@ -15,6 +15,7 @@ export interface ItemInfo {
 export const CATEGORIES = [
   { id: 'energy', name: '에너지' },
   { id: 'particle', name: '입자' },
+  { id: 'expansion', name: '맵 확장' },
 ] as const
 
 export type CategoryId = (typeof CATEGORIES)[number]['id']
@@ -39,6 +40,13 @@ export const ITEMS: readonly ItemInfo[] = [
   energy('ultraviolet', '자외선', '#4fd8ff', 7.4, '주변 색 블록 하나가 빛난다. 색 칸에 넣으면 2점을 얻는다.'),
   energy('xray', 'X선', '#7f8dff', 10.4, '고른 칸으로 순간이동한다. 하루에 2번까지 쓸 수 있다.'),
   energy('gamma', '감마선', '#d77bff', 14.5, '하루 블록 이동 횟수가 1회 늘어난다. 사면 바로 적용된다.'),
+  {
+    id: 'darkenergy',
+    category: 'expansion',
+    name: '암흑 에너지',
+    color: '#a78bff',
+    description: '모두가 함께 모은다. 다 모이면 한 번에 쓰이면서 맵에 새 구역이 열린다. 한 사람이 한 번만 살 수 있고, 맵이 넓어지면 다시 살 수 있다.',
+  },
 ]
 
 export const itemInfo = (id: string): ItemInfo => ITEMS.find((i) => i.id === id)!

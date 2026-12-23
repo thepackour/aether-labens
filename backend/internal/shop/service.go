@@ -27,8 +27,9 @@ type Offer struct {
 }
 
 type Response struct {
-	Offers []Offer           `json:"offers"`
-	Me     player.MyResponse `json:"me"`
+	Offers    []Offer           `json:"offers"`
+	Expansion Expansion         `json:"expansion"`
+	Me        player.MyResponse `json:"me"`
 }
 
 type UseResponse struct {
@@ -46,6 +47,11 @@ type Service struct {
 	Queue       *world.Queue
 	Broadcaster *realtime.Broadcaster
 	ViewRadius  int
+
+	CrystalSvc *crystal.Service
+	WorldSeed  int64
+	// ExpansionNeedsGoogle 이면 구글 계정을 연결한 사람만 암흑 에너지를 살 수 있다.
+	ExpansionNeedsGoogle bool
 }
 
 func (s *Service) List(p *player.Player) (Response, error) {
@@ -60,6 +66,13 @@ func (s *Service) List(p *player.Player) (Response, error) {
 func (s *Service) Buy(p *player.Player, id string) (Response, error) {
 	var out Response
 	err := s.Queue.Run(func() error {
+		if id == DarkEnergy {
+			if err := s.fund(p); err != nil {
+				return err
+			}
+			out = s.response(p)
+			return nil
+		}
 		item, ok := find(id)
 		if !ok {
 			return apperr.New(apperr.InvalidInput)
@@ -207,7 +220,7 @@ func (s *Service) response(p *player.Player) Response {
 		offers = append(offers, Offer{ID: item.id, Price: item.priceAt(n), Owned: n,
 			Max: maxOwned(p, item.id), OnSale: item.onSale})
 	}
-	return Response{Offers: offers, Me: s.PlayerSvc.ToMyResponse(p, nil)}
+	return Response{Offers: offers, Expansion: s.expansion(p), Me: s.PlayerSvc.ToMyResponse(p, nil)}
 }
 
 func owned(p *player.Player, id string) int {

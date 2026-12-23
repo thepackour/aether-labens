@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/thepackour/aether-labens/backend/internal/config"
 	"github.com/thepackour/aether-labens/backend/internal/movement"
 	"github.com/thepackour/aether-labens/backend/internal/player"
+	"github.com/thepackour/aether-labens/backend/internal/shop"
 )
 
 func testConfig() config.Config {
@@ -204,6 +206,23 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		p.AddGlow(p.Position())
 		return nil
 	})
+	// 맵 확장에 셋이 보태면 넓어진 크기와 내용도 함께 저장된다
+	for _, name := range []string{"하나", "둘", "셋"} {
+		c, err := a.PlayerSvc.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q, _ := a.Players.ByID(c.ID)
+		q.AddCrystals(100)
+		if _, err := a.Shop.Buy(q, shop.DarkEnergy); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.World.WidthChunks() != 4 {
+		t.Fatalf("width %d", a.World.WidthChunks())
+	}
+	p.SetFundedAt(12)
+	newChunk := a.World.Chunk(3, 1).Bytes()
 	itemsBefore := p.Items()
 	crystalsBefore := a.Crystals.Len()
 	pos := p.Position()
@@ -223,6 +242,12 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	if b.Crystals.Len() != crystalsBefore {
 		t.Fatalf("crystals %d != %d", b.Crystals.Len(), crystalsBefore)
+	}
+	if b.World.WidthChunks() != 4 || b.World.HeightChunks() != 3 || !bytes.Equal(b.World.Chunk(3, 1).Bytes(), newChunk) {
+		t.Fatalf("넓어진 맵이 그대로 돌아오지 않았습니다: %dx%d", b.World.WidthChunks(), b.World.HeightChunks())
+	}
+	if r, err := b.Shop.List(q); err != nil || r.Expansion.Funded != 1 || !r.Expansion.Joined {
+		t.Fatalf("expansion %+v %v", r.Expansion, err)
 	}
 	if _, ok := b.Players.ByTokenHash(q.TokenHash); !ok {
 		t.Fatal("token index")

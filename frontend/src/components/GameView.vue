@@ -7,6 +7,7 @@ import { GameController, type HudState } from '../game/GameController'
 import type { EnergyId } from '../shop/items'
 import CustomizeView from './CustomizeView.vue'
 import EnergyPicker from './EnergyPicker.vue'
+import ExpansionNotice from './ExpansionNotice.vue'
 import GameHud from './GameHud.vue'
 import SaveCard, { type SaveReason } from './SaveCard.vue'
 import ShopView from './ShopView.vue'
@@ -24,6 +25,7 @@ const hud = shallowRef<HudState>({
   message: null,
   aiming: false,
   thermalUntil: 0,
+  expanded: null,
 })
 const failed = ref<string | null>(null)
 let controller: GameController | null = null
@@ -56,6 +58,12 @@ function closeShop() {
   if (!me || me.googleLinked || !props.googleClientId || shopPromptedStore.has(me.id)) return
   shopPromptedStore.set(me.id)
   saveCard.value ??= 'shop'
+}
+
+/** 암흑 에너지는 계정을 연결해야 살 수 있다 */
+function linkFromShop() {
+  panel.value = null
+  saveCard.value = 'save'
 }
 
 function linked() {
@@ -116,8 +124,24 @@ onBeforeUnmount(() => controller?.stop())
         @leave="emit('leave')"
       />
     </Transition>
+    <Transition name="slide">
+      <!-- 상점에 가려진 채 사라지지 않게, 게임 화면으로 돌아오면 보여 준다 -->
+      <ExpansionNotice
+        v-if="hud.expanded && panel === null"
+        :key="hud.expanded.widthChunks * hud.expanded.heightChunks"
+        :class="{ below: saveCard }"
+        v-bind="hud.expanded"
+        @close="controller?.dismissExpanded()"
+      />
+    </Transition>
     <Transition name="shop">
-      <ShopView v-if="panel === 'shop'" @close="closeShop" @bought="(me) => controller?.applyPurchase(me)" />
+      <ShopView
+        v-if="panel === 'shop'"
+        :map-chunks="(hud.world?.widthChunks ?? 0) * (hud.world?.heightChunks ?? 0)"
+        @close="closeShop"
+        @link="linkFromShop"
+        @bought="(me) => controller?.applyPurchase(me)"
+      />
       <CustomizeView
         v-else-if="panel === 'customize' && hud.me"
         :me="hud.me"
@@ -152,6 +176,12 @@ onBeforeUnmount(() => controller?.stop())
   .slide-enter-from,
   .slide-leave-to {
     transform: none;
+  }
+}
+/* 저장 안내와 함께 뜨면 그 아래로 비킨다. 휴대폰에서는 저장 안내가 아래쪽에 있다 */
+@media (min-width: 481px) {
+  .below {
+    margin-top: 160px;
   }
 }
 .shop-enter-active,

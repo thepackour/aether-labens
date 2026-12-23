@@ -74,8 +74,17 @@ type worldInfo struct {
 }
 
 func (s *Server) worldInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, worldInfo{world.ChunkSize, s.World.WidthChunks(), s.World.HeightChunks(),
-		s.ViewRadius, s.DailyMoves})
+	var out worldInfo
+	// 맵은 게임 중에 넓어질 수 있어 크기도 큐 안에서 읽는다
+	err := s.Queue.Run(func() error {
+		out = worldInfo{world.ChunkSize, s.World.WidthChunks(), s.World.HeightChunks(), s.ViewRadius, s.DailyMoves}
+		return nil
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 type chunkResponse struct {
@@ -95,12 +104,11 @@ func (s *Server) chunk(w http.ResponseWriter, r *http.Request) {
 		writeError(w, apperr.New(apperr.InvalidInput))
 		return
 	}
-	if !s.World.HasChunk(cx, cy) {
-		writeError(w, apperr.New(apperr.ChunkNotFound))
-		return
-	}
 	var out chunkResponse
 	err := s.Queue.Run(func() error {
+		if !s.World.HasChunk(cx, cy) {
+			return apperr.New(apperr.ChunkNotFound)
+		}
 		players := []player.Response{}
 		for _, p := range s.Players.Online() {
 			if pos := p.Position(); pos.ChunkX() == cx && pos.ChunkY() == cy {

@@ -65,6 +65,44 @@ func TestBordersAreWalls(t *testing.T) {
 	}
 }
 
+func TestExpandKeepsOldCellsAndOpensSeam(t *testing.T) {
+	w := Generate(7, 3, 3)
+	for _, size := range [][2]int{{4, 3}, {4, 4}, {5, 4}} {
+		oldW, oldH := w.Width(), w.Height()
+		before := map[Point]Cell{}
+		for y := range oldH {
+			for x := range oldW {
+				before[Point{x, y}] = w.Get(Point{x, y})
+			}
+		}
+		w.Expand(7)
+		if w.WidthChunks() != size[0] || w.HeightChunks() != size[1] {
+			t.Fatalf("size %dx%d, want %v", w.WidthChunks(), w.HeightChunks(), size)
+		}
+		open := 0
+		for p, c := range before {
+			seam := w.Width() > oldW && p.X == oldW-1 || w.Height() > oldH && p.Y == oldH-1
+			if !seam && w.Get(p) != c {
+				t.Fatalf("옛 칸 %v 이 바뀌었습니다", p)
+			}
+			if seam && !w.TypeAt(p).Solid() {
+				open++
+			}
+		}
+		if open < 40 {
+			t.Fatalf("옛 바깥벽이 %d칸만 열렸습니다", open)
+		}
+		for y := range w.Height() {
+			for x := range w.Width() {
+				edge := x == 0 || y == 0 || x == w.Width()-1 || y == w.Height()-1
+				if edge && w.TypeAt(Point{x, y}) != Wall {
+					t.Fatalf("바깥벽이 뚫렸습니다: %d,%d", x, y)
+				}
+			}
+		}
+	}
+}
+
 func TestPointChunkFloors(t *testing.T) {
 	if (Point{-1, 33}).ChunkX() != -1 || (Point{-1, 33}).ChunkY() != 1 {
 		t.Fatal("floorDiv")

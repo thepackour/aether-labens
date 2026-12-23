@@ -26,6 +26,7 @@ type Items struct {
 	Look         Look           `json:"look,omitzero"`
 	XRayUsed     int            `json:"xrayUsed,omitempty"`
 	XRayDate     string         `json:"xrayDate,omitempty"` // 게임 시간대 기준 날짜
+	FundedAt     int            `json:"fundedAt,omitempty"` // 마지막으로 맵 확장에 보탰을 때의 맵 청크 수
 }
 
 // Clone 은 큐 밖에서 읽을 사본이다.
@@ -126,6 +127,14 @@ func (p *Player) UseXRay(today time.Time) {
 		p.items.XRayDate, p.items.XRayUsed = d, 0
 	}
 	p.items.XRayUsed++
+	p.dirty = true
+}
+
+// FundedAt 이 지금 맵의 청크 수와 같으면 이번 확장에 이미 보탠 것이다.
+func (p *Player) FundedAt() int { return p.items.FundedAt }
+
+func (p *Player) SetFundedAt(chunks int) {
+	p.items.FundedAt = chunks
 	p.dirty = true
 }
 

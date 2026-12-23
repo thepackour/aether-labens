@@ -10,6 +10,7 @@ import type {
   PlayerMovedEvent,
   PlayerTeleportedEvent,
   Point,
+  WorldExpandedEvent,
   WorldInfo,
 } from '../api/types'
 import { atomOf } from './atom'
@@ -30,6 +31,8 @@ export interface HudState {
   aiming: boolean
   /** 열화상이 꺼지는 때(performance.now 기준). 꺼져 있으면 0 */
   thermalUntil: number
+  /** 방금 맵이 넓어졌으면 새 크기 */
+  expanded: WorldExpandedEvent | null
 }
 
 /**
@@ -57,9 +60,12 @@ export class GameController {
     message: null,
     aiming: false,
     thermalUntil: 0,
+    expanded: null,
   }
   private paused = false
   private aiming = false
+  /** 맵이 넓어진 이벤트 ID. 그보다 먼저 찍힌 청크에는 헐린 벽이 남아 있다. */
+  private expandedAt = 0
 
   constructor(
     private readonly token: string,
@@ -193,7 +199,10 @@ export class GameController {
 
   /** 처음 연결했거나, 너무 오래 끊겨서 통째로 다시 받아야 할 때. */
   private async resync() {
+    this.expandedAt = 0 // 서버가 다시 켜졌으면 이벤트 ID 도 처음부터 센다
     try {
+      this.world = await api.world() // 끊긴 사이 맵이 넓어졌을 수 있다
+      this.updateHud({ world: this.world })
       this.me = await api.me()
     } catch (e) {
       this.handleError(e)
@@ -206,6 +215,33 @@ export class GameController {
     this.scene.syncPlayers()
     this.setMe(this.me)
     await this.ensureChunksAround(this.me, true)
+  }
+
+  private onExpanded(eventId: number, e: WorldExpandedEvent) {
+    if (!this.world) return
+    this.expandedAt = eventId
+    this.world = { ...this.world, ...e }
+    this.updateHud({ world: this.world, expanded: e })
+    if (!this.me) return
+    // 맞닿은 벽이 헐렸으니 받아 둔 청크를 새로 받는다. 화면 밖의 먼 청크는 버려서 다가갈 때 받게 한다.
+    const [mcx, mcy] = this.store.chunkOf(this.me.x, this.me.y)
+    for (const chunk of [...this.store.chunks.values()]) {
+      if (Math.abs(chunk.cx - mcx) > 1 || Math.abs(chunk.cy - mcy) > 1) {
+        this.store.removeChunk(chunk.cx, chunk.cy)
+        this.scene.removeChunkView(chunk.cx, chunk.cy)
+      }
+    }
+    void this.ensureChunksAround(this.me, true)
+  }
+
+  dismissExpanded() {
+    this.updateHud({ expanded: null })
+  }
+
+  private async fetchChunk(cx: number, cy: number) {
+    let data = await api.chunk(cx, cy)
+    while (data.lastEventId < this.expandedAt) data = await api.chunk(cx, cy)
+    return data
   }
 
   /** 내 주변 3x3 청크를 받아 두고, 멀어진 청크는 버린다. */
@@ -228,8 +264,7 @@ export class GameController {
         if ((!force && this.store.hasChunk(cx, cy)) || this.loadingChunks.has(key)) continue
         this.loadingChunks.add(key)
         loads.push(
-          api
-            .chunk(cx, cy)
+          this.fetchChunk(cx, cy)
             .then((data) => {
               this.store.putChunk(data)
               this.scene.renderChunkAndNeighbors(cx, cy)
@@ -261,6 +296,9 @@ export class GameController {
       case 'hello':
       case 'resync':
         void this.resync()
+        return
+      case 'world-expanded':
+        this.onExpanded(id, data as WorldExpandedEvent)
         return
       case 'player-joined': {
         const p = data as PlayerInfo
