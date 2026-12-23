@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { MyPlayer } from '../api/types'
 import { dismissedStore, shouldOfferSave } from '../auth/savePrompt'
+import { atomOf } from '../game/atom'
 import { GameController, type HudState } from '../game/GameController'
 import GameHud from './GameHud.vue'
 import SaveCard, { type SaveReason } from './SaveCard.vue'
@@ -64,15 +65,18 @@ onBeforeUnmount(() => controller?.stop())
   <div class="game">
     <div ref="host" class="canvas-host" />
     <GameHud :state="hud" :can-save="googleClientId !== ''" @leave="requestLeave" @save="saveCard = 'save'" />
-    <SaveCard
-      v-if="saveCard"
-      :reason="saveCard"
-      :client-id="googleClientId"
-      @linked="linked"
-      @switched="(me) => emit('switched', me)"
-      @close="closeSaveCard"
-      @leave="emit('leave')"
-    />
+    <Transition name="slide">
+      <SaveCard
+        v-if="saveCard"
+        :reason="saveCard"
+        :client-id="googleClientId"
+        :atom-symbol="atomOf(hud.me?.score ?? 0).symbol"
+        @linked="linked"
+        @switched="(me) => emit('switched', me)"
+        @close="closeSaveCard"
+        @leave="emit('leave')"
+      />
+    </Transition>
     <div v-if="failed" class="failed">{{ failed }}</div>
   </div>
 </template>
@@ -82,6 +86,24 @@ onBeforeUnmount(() => controller?.stop())
 .canvas-host {
   position: absolute;
   inset: 0;
+}
+/* 저장 안내가 화면 오른쪽 밖에서 왼쪽으로 밀려 들어온다 */
+.slide-enter-active {
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s;
+}
+.slide-leave-active {
+  transition: transform 0.25s ease-in, opacity 0.25s;
+}
+.slide-enter-from,
+.slide-leave-to {
+  opacity: 0;
+  transform: translateX(calc(100% + 12px));
+}
+@media (prefers-reduced-motion: reduce) {
+  .slide-enter-from,
+  .slide-leave-to {
+    transform: none;
+  }
 }
 .failed {
   position: absolute;
