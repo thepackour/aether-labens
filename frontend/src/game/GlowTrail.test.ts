@@ -32,7 +32,7 @@ describe('GlowTrail', () => {
     const alive: number[] = []
     for (let cells = 1; cells <= 40; cells++) {
       const to = { x: cells, y: 0 }
-      const trail = new GlowTrail({ x: 0, y: 0 }, to, 32, () => false)
+      const trail = new GlowTrail({ x: 0, y: 0 }, to, 32, () => false, true)
       trail.update(0, { x: 0, y: 0 })
       trail.stop(to)
       let running = true
