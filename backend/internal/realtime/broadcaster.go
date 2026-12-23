@@ -20,7 +20,7 @@ const (
 	PlayerJoined     = "player-joined"
 	PlayerLeft       = "player-left"
 	PlayerMoved      = "player-moved"
-	PlayerUpdated    = "player-updated" // 위치는 그대로고 겉모습(전자 수)이 바뀌었다
+	PlayerUpdated    = "player-updated" // 위치는 그대로고 겉모습(전자 수, 색, 이펙트)이 바뀌었다
 	PlayerTeleported = "player-teleported"
 	CellChanged      = "cell-changed"
 	BlockMoved       = "block-moved"

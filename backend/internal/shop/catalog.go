@@ -33,7 +33,7 @@ var catalog = []product{
 	{id: Radio, price: 100, onSale: true},
 	{id: Microwave, price: 90}, // 랜덤 이벤트가 정해지면 판다
 	{id: Infrared, price: 25, onSale: true},
-	{id: Visible, price: 8}, // 커스터마이징 메뉴가 생기면 판다
+	{id: Visible, price: 8, onSale: true},
 	{id: Ultraviolet, price: 30, onSale: true},
 	{id: XRay, price: 80, onSale: true},
 	{id: Gamma, price: 50, growth: 1.5, onSale: true},

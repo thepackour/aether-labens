@@ -5,6 +5,7 @@ import { dismissedStore, shopPromptedStore, shouldOfferSave } from '../auth/save
 import { atomOf } from '../game/atom'
 import { GameController, type HudState } from '../game/GameController'
 import type { EnergyId } from '../shop/items'
+import CustomizeView from './CustomizeView.vue'
 import EnergyPicker from './EnergyPicker.vue'
 import GameHud from './GameHud.vue'
 import SaveCard, { type SaveReason } from './SaveCard.vue'
@@ -38,16 +39,18 @@ function closeSaveCard() {
   saveCard.value = null
 }
 
-const shopOpen = ref(false)
+/** 게임을 덮고 있는 화면 */
+const panel = ref<'shop' | 'customize' | null>(null)
+watch(panel, (p) => controller?.setPaused(p !== null))
 
-function openShop() {
-  shopOpen.value = true
-  controller?.setPaused(true)
+function useEnergy(id: EnergyId) {
+  // 가시광선은 꾸미기 메뉴에서 재화처럼 쓴다
+  if (id === 'visible') panel.value = 'customize'
+  else controller?.useEnergy(id)
 }
 
 function closeShop() {
-  shopOpen.value = false
-  controller?.setPaused(false)
+  panel.value = null
   // 상점을 처음 쓴 게스트에게 한 번만 저장을 권한다
   const me = hud.value.me
   if (!me || me.googleLinked || !props.googleClientId || shopPromptedStore.has(me.id)) return
@@ -86,13 +89,20 @@ onBeforeUnmount(() => controller?.stop())
 <template>
   <div class="game">
     <div ref="host" class="canvas-host" />
-    <GameHud :state="hud" :can-save="googleClientId !== ''" @leave="requestLeave" @save="saveCard = 'save'" @shop="openShop" />
+    <GameHud
+      :state="hud"
+      :can-save="googleClientId !== ''"
+      @leave="requestLeave"
+      @save="saveCard = 'save'"
+      @shop="panel = 'shop'"
+      @customize="panel = 'customize'"
+    />
     <EnergyPicker
       v-if="hud.me"
       :energy="hud.me.energy"
       :aiming="hud.aiming"
-      :disabled="shopOpen"
-      @use="(id: EnergyId) => controller?.useEnergy(id)"
+      :disabled="panel !== null"
+      @use="useEnergy"
     />
     <Transition name="slide">
       <SaveCard
@@ -107,7 +117,14 @@ onBeforeUnmount(() => controller?.stop())
       />
     </Transition>
     <Transition name="shop">
-      <ShopView v-if="shopOpen" @close="closeShop" @bought="(me) => controller?.applyPurchase(me)" />
+      <ShopView v-if="panel === 'shop'" @close="closeShop" @bought="(me) => controller?.applyPurchase(me)" />
+      <CustomizeView
+        v-else-if="panel === 'customize' && hud.me"
+        :me="hud.me"
+        @close="panel = null"
+        @shop="panel = 'shop'"
+        @applied="(me) => controller?.applyPurchase(me)"
+      />
     </Transition>
     <div v-if="failed" class="failed">{{ failed }}</div>
   </div>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { api, ApiError } from '../api/client'
 import type { MyPlayer, ShopData, ShopOffer } from '../api/types'
 import { CATEGORIES, ITEMS, type CategoryId, type ItemInfo } from '../shop/items'
+import ConsolePanel from './ConsolePanel.vue'
 import EnergyWave from './EnergyWave.vue'
 
 const emit = defineEmits<{ close: []; bought: [me: MyPlayer] }>()
@@ -13,7 +14,6 @@ const buying = ref<string | null>(null)
 /** 방금 산 상품. 카드가 한 번 빛난다. */
 const justBought = ref<string | null>(null)
 const error = ref<string | null>(null)
-const root = ref<HTMLElement | null>(null)
 
 const cards = computed(() =>
   ITEMS.filter((i) => i.category === category.value).map((info) => ({
@@ -63,145 +63,74 @@ async function buy(id: string) {
   }
 }
 
-function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') emit('close')
-}
-onMounted(() => {
-  window.addEventListener('keydown', onKey)
-  root.value?.focus()
-  void load()
-})
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onMounted(load)
 </script>
 
 <template>
-  <section ref="root" class="shop" role="dialog" aria-modal="true" aria-label="상점" tabindex="-1">
-    <div class="console">
-      <header>
-        <h2>상점</h2>
-        <div class="balance" title="에테르 결정">
-          <span class="diamond" role="img" aria-label="에테르 결정" />
-          <b>{{ shop ? crystals : '-' }}</b>
+  <ConsolePanel title="상점" @close="emit('close')">
+    <template #balance>
+      <span class="diamond" role="img" aria-label="에테르 결정" />
+      <b title="에테르 결정">{{ shop ? crystals : '-' }}</b>
+    </template>
+
+    <nav role="tablist" aria-label="상품 종류">
+      <button
+        v-for="c in CATEGORIES"
+        :key="c.id"
+        role="tab"
+        :aria-selected="category === c.id"
+        :class="{ on: category === c.id }"
+        @click="category = c.id"
+      >
+        {{ c.name }}
+      </button>
+    </nav>
+
+    <div class="shelf" role="tabpanel">
+      <article
+        v-for="{ info, offer } in cards"
+        :key="info.id"
+        class="card"
+        :class="{ locked: offer && !offer.onSale, bought: justBought === info.id }"
+        :style="{ '--c': info.color }"
+      >
+        <div class="visual">
+          <EnergyWave v-if="info.waves" class="wave" preserveAspectRatio="none" :waves="info.waves" :color="info.color" :width="230" :height="64" />
+          <!-- 전자는 파장 대신 게임 안 모습처럼 궤도를 도는 점으로 그린다 -->
+          <svg v-else class="orbit" width="180" height="70" viewBox="-90 -35 180 70" aria-hidden="true">
+            <g v-for="tilt in [-14, 14]" :key="tilt" :transform="`rotate(${tilt})`">
+              <ellipse rx="78" ry="20" />
+              <circle :cx="tilt < 0 ? 55 : -55" :cy="tilt < 0 ? -14.2 : 14.2" r="8" class="halo" />
+              <circle :cx="tilt < 0 ? 55 : -55" :cy="tilt < 0 ? -14.2 : 14.2" r="3.5" />
+            </g>
+          </svg>
         </div>
-        <button class="close" aria-label="상점 닫기" @click="emit('close')">
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14" /></svg>
-        </button>
-      </header>
-
-      <nav role="tablist" aria-label="상품 종류">
+        <div class="title">
+          <h3>{{ info.name }}</h3>
+          <span v-if="offer?.onSale" class="owned">{{ ownedLabel(info, offer) }}</span>
+        </div>
+        <p>{{ info.description }}</p>
         <button
-          v-for="c in CATEGORIES"
-          :key="c.id"
-          role="tab"
-          :aria-selected="category === c.id"
-          :class="{ on: category === c.id }"
-          @click="category = c.id"
+          v-if="offer"
+          class="buy"
+          :disabled="blocked(offer) !== null || crystals < offer.price || buying !== null"
+          :aria-label="blocked(offer) ? `${info.name}, ${blocked(offer)}` : `${info.name} 구매, 에테르 결정 ${offer.price}개`"
+          @click="buy(info.id)"
         >
-          {{ c.name }}
+          <span v-if="blocked(offer)">{{ blocked(offer) }}</span>
+          <template v-else><span class="diamond" /><b>{{ offer.price }}</b></template>
         </button>
-      </nav>
-
-      <div class="shelf" role="tabpanel">
-        <article
-          v-for="{ info, offer } in cards"
-          :key="info.id"
-          class="card"
-          :class="{ locked: offer && !offer.onSale, bought: justBought === info.id }"
-          :style="{ '--c': info.color }"
-        >
-          <div class="visual">
-            <EnergyWave v-if="info.waves" class="wave" preserveAspectRatio="none" :waves="info.waves" :color="info.color" :width="230" :height="64" />
-            <!-- 전자는 파장 대신 게임 안 모습처럼 궤도를 도는 점으로 그린다 -->
-            <svg v-else class="orbit" width="180" height="70" viewBox="-90 -35 180 70" aria-hidden="true">
-              <g v-for="tilt in [-14, 14]" :key="tilt" :transform="`rotate(${tilt})`">
-                <ellipse rx="78" ry="20" />
-                <circle :cx="tilt < 0 ? 55 : -55" :cy="tilt < 0 ? -14.2 : 14.2" r="8" class="halo" />
-                <circle :cx="tilt < 0 ? 55 : -55" :cy="tilt < 0 ? -14.2 : 14.2" r="3.5" />
-              </g>
-            </svg>
-          </div>
-          <div class="title">
-            <h3>{{ info.name }}</h3>
-            <span v-if="offer?.onSale" class="owned">{{ ownedLabel(info, offer) }}</span>
-          </div>
-          <p>{{ info.description }}</p>
-          <button
-            v-if="offer"
-            class="buy"
-            :disabled="blocked(offer) !== null || crystals < offer.price || buying !== null"
-            :aria-label="blocked(offer) ? `${info.name}, ${blocked(offer)}` : `${info.name} 구매, 에테르 결정 ${offer.price}개`"
-            @click="buy(info.id)"
-          >
-            <span v-if="blocked(offer)">{{ blocked(offer) }}</span>
-            <template v-else><span class="diamond" /><b>{{ offer.price }}</b></template>
-          </button>
-        </article>
-      </div>
-
-      <p class="status" role="status" :class="{ error }">
-        <template v-if="error">{{ error }} <button v-if="!shop" @click="load">다시 시도</button></template>
-        <template v-else-if="category === 'energy'">산 에너지는 게임 화면 오른쪽 아래에서 골라 쓴다.</template>
-      </p>
+      </article>
     </div>
-  </section>
+
+    <p class="status" role="status" :class="{ error }">
+      <template v-if="error">{{ error }} <button v-if="!shop" @click="load">다시 시도</button></template>
+      <template v-else-if="category === 'energy'">산 에너지는 게임 화면 오른쪽 아래에서 골라 쓴다.</template>
+    </p>
+  </ConsolePanel>
 </template>
 
 <style scoped>
-.shop {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr); /* 내용이 길어도 창이 화면을 넘지 않게 */
-  place-items: center;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-  background: rgba(4, 1, 12, 0.72);
-  outline: none;
-}
-.console {
-  --cut: 18px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: min(1040px, 100%);
-  height: min(650px, 100%); /* 종류를 바꿔도 창 크기가 그대로이게 */
-  padding: 20px 24px 16px;
-  /* 모서리를 비스듬히 자른 계기판. 테두리도 같은 모양으로 잘리게 바탕을 두 겹으로 깐다 */
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
-  background: linear-gradient(160deg, rgba(62, 240, 255, 0.55), rgba(177, 140, 255, 0.3) 40%, rgba(62, 240, 255, 0.35));
-}
-.console::before {
-  content: '';
-  position: absolute;
-  inset: 1px;
-  z-index: -1;
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
-  background:
-    linear-gradient(rgba(122, 140, 255, 0.055) 1px, transparent 1px) 0 0 / 100% 32px,
-    linear-gradient(90deg, rgba(122, 140, 255, 0.055) 1px, transparent 1px) 0 0 / 32px 100%,
-    radial-gradient(ellipse at 80% -10%, #1d1048, transparent 60%),
-    #0a0419;
-}
-.console {
-  isolation: isolate;
-}
-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-h2 {
-  margin: 0;
-  font-size: 20px;
-  color: #fff;
-}
-.balance {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  margin-left: auto;
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-}
 .diamond {
   display: inline-block;
   width: 9px;
@@ -214,16 +143,6 @@ button {
   border: none;
   background: none;
   color: inherit;
-}
-.close {
-  margin-right: -12px;
-  padding: 12px;
-  line-height: 0;
-}
-.close path {
-  stroke: var(--text);
-  stroke-width: 1.8;
-  stroke-linecap: round;
 }
 nav {
   display: flex;
@@ -374,9 +293,6 @@ button:focus-visible {
   text-decoration: underline;
 }
 @media (max-width: 520px) {
-  .console {
-    padding: 14px 14px 10px;
-  }
   /* 휴대폰에서는 한 줄에 하나씩, 그림을 왼쪽에 둔다 */
   .shelf {
     grid-template-columns: 1fr;

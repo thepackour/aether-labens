@@ -46,3 +46,16 @@ func (s *Server) useItem(w http.ResponseWriter, r *http.Request, p *player.Playe
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+func (s *Server) restyle(w http.ResponseWriter, r *http.Request, p *player.Player) {
+	var look player.Look
+	if !readJSON(w, r, &look) {
+		return
+	}
+	out, err := s.Shop.Restyle(p, look)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}

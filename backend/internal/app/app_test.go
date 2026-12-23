@@ -15,6 +15,7 @@ import (
 
 	"github.com/thepackour/aether-labens/backend/internal/config"
 	"github.com/thepackour/aether-labens/backend/internal/movement"
+	"github.com/thepackour/aether-labens/backend/internal/player"
 )
 
 func testConfig() config.Config {
@@ -198,6 +199,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		p.UseColorMove(a.PlayerSvc.Today())
 		p.AddScore(7)
 		p.AddElectron()
+		p.SetLook(player.Look{Proton: 3, Effect: 1})
 		p.AddEnergy("radio", 2)
 		p.AddGlow(p.Position())
 		return nil

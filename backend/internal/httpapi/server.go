@@ -60,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/shop", s.authed(s.shopList))
 	mux.HandleFunc("POST /api/shop/buy", s.authed(s.shopBuy))
 	mux.HandleFunc("POST /api/items/use", s.authed(s.useItem))
+	mux.HandleFunc("POST /api/look", s.authed(s.restyle))
 	mux.HandleFunc("GET /api/stream", s.stream)
 	return s.cors(recoverer(mux))
 }
