@@ -1,4 +1,4 @@
-import { Container, Matrix, MeshRope, Point as PixiPoint, Sprite, Texture } from 'pixi.js'
+import { Container, Matrix, Sprite, Texture } from 'pixi.js'
 import type { Point } from '../api/types'
 
 /**
@@ -11,8 +11,8 @@ import type { Point } from '../api/types'
  * - 옆으로 천천히 번지기도 하지만, 경로에서 멀어질수록 빨리 사라져 너무 넓게 퍼지지 않는다.
  * - 빛은 출발 지점에서 도착 지점까지 남는다. 칼로 자른 듯한 경계는 없다.
  *
- * 양옆으로는 훨씬 얇은 같은 빛 두 줄이 y = sin x / x, y = -sin x / x 모양으로 따라간다.
- * x = 0(가장 크게 벌어지는 곳)은 출발 지점이고 끝으로 갈수록 잦아든다. 곡선은 벽에 막히지 않고 블록 위로 지나간다.
+ * 양옆으로는 훨씬 얇은 같은 빛 두 줄이 y = ±0.8·(1 - x/f)·sin(f·π·e^(-0.02x)) 모양으로 따라간다(x = 0 출발, x = f 도착, 단위는 칸).
+ * 끝으로 갈수록 폭이 줄어 도착 지점에서 0 이 된다. 곡선은 벽에 막히지 않고 블록 위로 지나간다.
  */
 
 export const GLOW = {
@@ -25,9 +25,6 @@ interface Mover {
   x: number
   y: number
 }
-
-/** 얇은 곡선 빛 텍스처 높이(단면 해상도) */
-const PROFILE_H = 32
 
 function mixColor(a: number, b: number, k: number): number {
   const r = ((a >> 16) & 0xff) + (((b >> 16) & 0xff) - ((a >> 16) & 0xff)) * k
@@ -95,7 +92,11 @@ export class GlowTrail {
   // ---- 양옆 얇은 곡선
   private readonly step: number
   private strandEnergy: Float32Array
+  /** 곡선은 Canvas 2D 로 그린다. 급하게 꺾이는 꼭짓점도 깔끔하게 이어진다. */
   private readonly strandTex: CanvasTexture
+  private readonly strandScale: number
+  /** 곡선 두 줄의 점(캔버스 픽셀 좌표), 각 bin 의 시작점 */
+  private readonly strandPts: [Float32Array, Float32Array]
 
   constructor(
     private readonly from: Point,
@@ -146,20 +147,26 @@ export class GlowTrail {
     this.root.addChild(sprite)
 
     // 양옆 곡선
-    this.step = T / 8
+    this.step = T / 16
     const bins = Math.ceil(this.length / this.step) + 1
     this.strandEnergy = new Float32Array(bins)
-    this.strandTex = new CanvasTexture(bins, PROFILE_H)
-    // 곡선은 벽에 막히지 않고 블록 위로 그대로 지나간다
-    for (const side of [1, -1] as const) {
-      const pts: PixiPoint[] = []
+    // 곡선은 벽에 막히지 않고 블록 위로 그대로 지나간다. 가운데 빛과 같은 영역을 더 촘촘한 캔버스로 덮는다.
+    this.strandScale = T / 32
+    this.strandTex = new CanvasTexture(Math.ceil((this.nx * this.h) / this.strandScale), Math.ceil((this.ny * this.h) / this.strandScale))
+    const toPx = (side: 1 | -1) => {
+      const pts = new Float32Array((bins + 1) * 2)
       for (let i = 0; i <= bins; i++) {
-        const s = i * this.step
-        const w = this.toWorld(s, this.strandOffset(s, side))
-        pts.push(new PixiPoint(w.x, w.y))
+        const sAt = Math.min(this.length, i * this.step)
+        pts[i * 2] = (sAt - this.s0) / this.strandScale
+        pts[i * 2 + 1] = (this.strandOffset(sAt, side) - this.u0) / this.strandScale
       }
-      this.root.addChild(new MeshRope({ texture: this.strandTex.texture, points: pts, width: T * 0.22 }))
+      return pts
     }
+    this.strandPts = [toPx(1), toPx(-1)]
+    const strandSprite = new Sprite(this.strandTex.texture)
+    const ss = this.strandScale
+    strandSprite.setFromMatrix(new Matrix(this.dir.x * ss, this.dir.y * ss, this.normal.x * ss, this.normal.y * ss, origin.x, origin.y))
+    this.root.addChild(strandSprite)
   }
 
   /** 이동이 끝났음을 알린다. 이후엔 새 빛을 만들지 않고 남은 빛만 관성으로 밀리며 사라진다. */
@@ -349,32 +356,37 @@ export class GlowTrail {
   private drawStrands(): number {
     const T = this.tile
     const e = this.strandEnergy
-    const data = this.strandTex.image.data
-    const W = e.length
+    const ctx = this.strandTex.ctx
+    const { width, height } = this.strandTex.canvas
+    ctx.clearRect(0, 0, width, height)
+    // 겹치는 곳은 더하지 않고 밝은 쪽을 취해, 이음매가 구슬처럼 밝아지지 않게
+    ctx.globalCompositeOperation = 'lighten'
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
     let lit = 0
-    for (let i = 0; i < W; i++) {
-      const k = (e[Math.max(0, i - 1)] + 2 * e[i] + e[Math.min(W - 1, i + 1)]) / 4
-      if (k > 0) lit = 1
-      const tint = mixColor(GLOW.secondary, GLOW.color, Math.pow(k, 0.6))
-      const r = (tint >> 16) & 0xff
-      const g = (tint >> 8) & 0xff
-      const b = tint & 0xff
-      // 도착 지점 앞(벽 쪽)에서는 가운데 빛처럼 미리 사그라든다
-      const sAt = i * this.step
-      const endFade = smoothstep(this.length + T * 0.05, this.length - T * 0.6, sAt)
-      const amp = Math.min(1, k * 0.6 * GLOW.intensity) * endFade
-      for (let y = 0; y < PROFILE_H; y++) {
-        const d = Math.abs((y + 0.5) / PROFILE_H - 0.5) * 2
-        const glow = Math.exp(-d * d * 7) * (1 - d * d)
-        const core = Math.exp(-d * d * 60) * k
-        const o = (y * W + i) * 4
-        data[o] = r + (255 - r) * core
-        data[o + 1] = g + (255 - g) * core
-        data[o + 2] = b + (255 - b) * core
-        data[o + 3] = Math.round(255 * Math.min(1, amp * (glow * 0.8 + core * 0.6)))
+    const W = e.length
+    // 넓고 옅은 빛 → 가늘고 밝은 심
+    for (const [width, alphaMul, whiteMul] of [[0.12, 0.35, 0], [0.035, 1, 0.6]] as const) {
+      ctx.lineWidth = (T * width) / this.strandScale
+      for (const pts of this.strandPts) {
+        for (let i = 0; i + 1 < W; i++) {
+          const k = (e[Math.max(0, i - 1)] + 2 * e[i] + e[Math.min(W - 1, i + 1)]) / 4
+          if (k <= 0.004) continue
+          lit = 1
+          // 도착 지점 앞(벽 쪽)에서는 가운데 빛처럼 미리 사그라든다
+          const endFade = smoothstep(this.length + T * 0.05, this.length - T * 0.6, i * this.step)
+          const alpha = Math.min(1, k * 0.7 * GLOW.intensity) * endFade * alphaMul
+          if (alpha <= 0.003) continue
+          const tint = mixColor(mixColor(GLOW.secondary, GLOW.color, Math.pow(k, 0.6)), 0xffffff, k * whiteMul)
+          ctx.strokeStyle = `rgba(${(tint >> 16) & 0xff},${(tint >> 8) & 0xff},${tint & 0xff},${alpha})`
+          ctx.beginPath()
+          ctx.moveTo(pts[i * 2], pts[i * 2 + 1])
+          ctx.lineTo(pts[i * 2 + 2], pts[i * 2 + 3])
+          ctx.stroke()
+        }
       }
     }
-    this.strandTex.flush()
+    this.strandTex.texture.source.update()
     return lit
   }
 
@@ -409,13 +421,16 @@ export class GlowTrail {
     }
   }
 
-  /** y = side * sin x / x. x = 0 은 출발 지점이고 도착 지점 쪽으로 갈수록 x 가 커진다(처음에 크고 끝으로 갈수록 작아짐). */
+  /**
+   * y = ±0.8 · (1 - x/f) · sin(f·π·e^(-0.02x)). 단위는 칸.
+   * 출발 지점이 x = 0, 도착 지점이 x = f(이동한 칸 수).
+   */
   private strandOffset(s: number, side: 1 | -1): number {
     const T = this.tile
-    const wavelength = Math.max(T * 2.6, this.length / 3.5)
-    const x = (Math.max(0, s) / wavelength) * 2 * Math.PI
-    const sinc = x < 1e-4 ? 1 : Math.sin(x) / x
-    return side * T * 0.55 * sinc
+    const f = Math.max(1, this.length / T)
+    const x = Math.max(0, Math.min(f, s / T))
+    const y = 0.8 * (1 - x / f) * Math.sin(f * Math.PI * Math.exp(-0.02 * x))
+    return side * y * T
   }
 
   // ------------------------------------------------------------ 좌표
