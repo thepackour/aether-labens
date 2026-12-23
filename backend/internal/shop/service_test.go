@@ -2,6 +2,7 @@ package shop
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -222,5 +223,25 @@ func TestXRayTeleportsTwiceADay(t *testing.T) {
 	expect(t, err, apperr.XRayLimit)
 	if f.me.Energy(XRay) != 1 {
 		t.Fatalf("실패하면 에너지를 쓰지 않아야 합니다: %d", f.me.Energy(XRay))
+	}
+}
+
+func TestShopAchievements(t *testing.T) {
+	f := newFixture(t)
+	got := must[Response](t)(f.svc.Buy(f.me, Electron)).Me.NewAchievements
+	if !slices.Equal(got, []string{player.EtherMerch, player.Stabilization}) {
+		t.Fatalf("got %v", got)
+	}
+	f.me.SeeAchievements(got)
+	f.me.AddEnergy(Visible, 1)
+	f.me.AddEnergy(XRay, 1)
+	// 에너지를 쓰지 않는 꾸미기는 달성이 아니다
+	if me := must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{})); len(me.NewAchievements) != 0 {
+		t.Fatalf("got %v", me.NewAchievements)
+	}
+	must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{Proton: 1}))
+	to := pt(45, 45)
+	if r := must[UseResponse](t)(f.svc.Use(f.me, XRay, &to)); !slices.Equal(r.Me.NewAchievements, []string{player.Excited, player.QuantumLeap}) {
+		t.Fatalf("got %v", r.Me.NewAchievements)
 	}
 }

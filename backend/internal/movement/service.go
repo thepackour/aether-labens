@@ -50,7 +50,10 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 				collected = append(collected, pt)
 			}
 		}
-		p.AddCrystals(len(collected))
+		p.CollectCrystals(len(collected))
+		if len(r.Passed) >= player.ContractionDistance {
+			p.Unlock(player.Contraction)
+		}
 
 		from := r.Start
 		p.MoveTo(r.End)

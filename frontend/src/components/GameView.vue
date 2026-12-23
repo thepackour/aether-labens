@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { achievementInfo } from '../achievements/achievements'
+import { AchievementNotifier } from '../achievements/notifier'
+import { api } from '../api/client'
 import type { MyPlayer } from '../api/types'
 import { dismissedStore, shopPromptedStore, shouldOfferSave } from '../auth/savePrompt'
-import { atomOf } from '../game/atom'
 import { GameController, type HudState } from '../game/GameController'
 import type { EnergyId } from '../shop/items'
+import AchievementNotice from './AchievementNotice.vue'
+import AchievementsView from './AchievementsView.vue'
 import CustomizeView from './CustomizeView.vue'
 import EnergyPicker from './EnergyPicker.vue'
 import GameHud from './GameHud.vue'
@@ -30,8 +34,18 @@ let controller: GameController | null = null
 
 const saveCard = ref<SaveReason | null>(null)
 
-watch([() => hud.value.me, () => props.googleClientId], ([me, clientId]) => {
-  if (me && clientId && !saveCard.value && shouldOfferSave(me, dismissedStore.get())) saveCard.value = 'offer'
+/** 지금 알리는 업적. idle 이면 더 알릴 업적이 없다. */
+const notice = ref<{ id: string | null; idle: boolean }>({ id: null, idle: true })
+const notifier = new AchievementNotifier(
+  (id, idle) => (notice.value = { id, idle }),
+  (id) => void api.seeAchievements([id]).catch(() => {}), // 실패하면 다음 접속 때 한 번 더 알린다
+)
+const noticeInfo = computed(() => (notice.value.id ? achievementInfo(notice.value.id) : undefined))
+watch(() => hud.value.me?.newAchievements, (ids) => ids && notifier.push(ids))
+
+// 저장 안내는 업적 알림이 다 지나간 뒤에 띄운다
+watch([() => hud.value.me, () => props.googleClientId, () => notice.value.idle], ([me, clientId, idle]) => {
+  if (idle && me && clientId && !saveCard.value && shouldOfferSave(me, dismissedStore.get())) saveCard.value = 'offer'
 })
 
 function closeSaveCard() {
@@ -40,8 +54,11 @@ function closeSaveCard() {
 }
 
 /** 게임을 덮고 있는 화면 */
-const panel = ref<'shop' | 'customize' | null>(null)
-watch(panel, (p) => controller?.setPaused(p !== null))
+const panel = ref<'shop' | 'customize' | 'achievements' | null>(null)
+watch(panel, (p) => {
+  controller?.setPaused(p !== null)
+  notifier.setPaused(p !== null)
+})
 
 function useEnergy(id: EnergyId) {
   // 가시광선은 꾸미기 메뉴에서 재화처럼 쓴다
@@ -83,7 +100,10 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => controller?.stop())
+onBeforeUnmount(() => {
+  notifier.stop()
+  controller?.stop()
+})
 </script>
 
 <template>
@@ -96,6 +116,7 @@ onBeforeUnmount(() => controller?.stop())
       @save="saveCard = 'save'"
       @shop="panel = 'shop'"
       @customize="panel = 'customize'"
+      @achievements="panel = 'achievements'"
     />
     <EnergyPicker
       v-if="hud.me"
@@ -104,18 +125,22 @@ onBeforeUnmount(() => controller?.stop())
       :disabled="panel !== null"
       @use="useEnergy"
     />
-    <Transition name="slide">
-      <SaveCard
-        v-if="saveCard"
-        :reason="saveCard"
-        :client-id="googleClientId"
-        :atom-symbol="atomOf(hud.me?.score ?? 0).symbol"
-        @linked="linked"
-        @switched="(me) => emit('switched', me)"
-        @close="closeSaveCard"
-        @leave="emit('leave')"
-      />
-    </Transition>
+    <div class="system">
+      <Transition name="slide">
+        <AchievementNotice v-if="noticeInfo" :key="noticeInfo.id" :info="noticeInfo" />
+      </Transition>
+      <Transition name="slide">
+        <SaveCard
+          v-if="saveCard"
+          :reason="saveCard"
+          :client-id="googleClientId"
+          @linked="linked"
+          @switched="(me) => emit('switched', me)"
+          @close="closeSaveCard"
+          @leave="emit('leave')"
+        />
+      </Transition>
+    </div>
     <Transition name="shop">
       <ShopView v-if="panel === 'shop'" @close="closeShop" @bought="(me) => controller?.applyPurchase(me)" />
       <CustomizeView
@@ -125,6 +150,7 @@ onBeforeUnmount(() => controller?.stop())
         @shop="panel = 'shop'"
         @applied="(me) => controller?.applyPurchase(me)"
       />
+      <AchievementsView v-else-if="panel === 'achievements'" @close="panel = null" />
     </Transition>
     <div v-if="failed" class="failed">{{ failed }}</div>
   </div>
@@ -136,7 +162,24 @@ onBeforeUnmount(() => controller?.stop())
   position: absolute;
   inset: 0;
 }
-/* 저장 안내가 화면 오른쪽 밖에서 왼쪽으로 밀려 들어온다 */
+/* 시스템 메시지 자리. 업적 알림과 저장 안내가 겹치지 않게 위아래로 쌓는다 */
+.system {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+  right: 12px;
+  width: min(300px, calc(100% - 24px));
+  display: grid;
+  gap: 16px;
+  pointer-events: none;
+}
+@media (max-width: 480px) {
+  /* 아래쪽 알림·에너지 표시와 겹치지 않게 그 위에 둔다 */
+  .system {
+    top: auto;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px);
+  }
+}
+/* 시스템 메시지가 화면 오른쪽 밖에서 왼쪽으로 밀려 들어온다 */
 .slide-enter-active {
   transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s;
 }

@@ -266,3 +266,17 @@ func TestParseDirection(t *testing.T) {
 		t.Fatal("unknown direction accepted")
 	}
 }
+
+func TestFiftyCellSlideUnlocksContraction(t *testing.T) {
+	f := newFixture(t)
+	f.w.Set(pt(90, 40), world.NewCell(world.Wall, 0))
+	r, _ := f.svc.MovePlayer(f.me, right) // 40 → 89, 49칸
+	if r.To != pt(89, 40) || len(r.Me.NewAchievements) != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	f.w.Set(pt(38, 40), world.NewCell(world.Wall, 0))
+	r, _ = f.svc.MovePlayer(f.me, left) // 89 → 39, 50칸
+	if r.To != pt(39, 40) || len(r.Me.NewAchievements) != 1 || r.Me.NewAchievements[0] != player.Contraction {
+		t.Fatalf("got %+v", r)
+	}
+}

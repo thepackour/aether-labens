@@ -20,6 +20,7 @@ const me = (patch: Partial<MyPlayer>): MyPlayer => ({
   glowing: [],
   xrayLeft: 2,
   thermalMs: 0,
+  newAchievements: [],
   googleLinked: false,
   ...patch,
 })
