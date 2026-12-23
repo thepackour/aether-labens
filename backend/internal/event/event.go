@@ -26,6 +26,9 @@ const (
 	// MinPlayers 보다 적게 모이면 이벤트를 취소한다.
 	MinPlayers = 1
 
+	// AutoInterval 마다(매시 정각과 30분) 접속한 사람이 있으면 무작위 위치에서 저절로 열린다.
+	AutoInterval = 30 * time.Minute
+
 	tickInterval = 250 * time.Millisecond
 )
 
@@ -93,12 +96,17 @@ type Service struct {
 	Queue       *world.Queue
 	Broadcaster *realtime.Broadcaster
 
-	lastID int64
-	now    *current // 열린 이벤트가 없으면 nil
+	lastID   int64
+	nextAuto time.Time // 다음에 저절로 열 때
+	now      *current  // 열린 이벤트가 없으면 nil
 }
 
 // Open 은 at 을 가운데에 둔 구역에서 이벤트를 연다. 취소되면 onCancel 을 부른다.
 func (s *Service) Open(at world.Point, onCancel func()) error {
+	return s.open(at, time.Now(), onCancel)
+}
+
+func (s *Service) open(at world.Point, now time.Time, onCancel func()) error {
 	if s.now != nil {
 		return apperr.New(apperr.EventInProgress)
 	}
@@ -109,7 +117,7 @@ func (s *Service) Open(at world.Point, onCancel func()) error {
 			X: max(0, min(at.X-ZoneSize/2, s.World.Width()-ZoneSize)),
 			Y: max(0, min(at.Y-ZoneSize/2, s.World.Height()-ZoneSize)),
 		},
-		deadline: time.Now().Add(GatherTime), total: GatherTime,
+		deadline: now.Add(GatherTime), total: GatherTime,
 		crystals: map[world.Point]struct{}{}, onCancel: onCancel,
 	}
 	s.now.gathered = len(s.inside())
@@ -133,8 +141,9 @@ func (s *Service) Run(stop <-chan struct{}) {
 	}
 }
 
-// Tick 은 now 가 되었을 때 할 일을 한다: 인원 세기, 시작, 종료.
+// Tick 은 now 가 되었을 때 할 일을 한다: 저절로 열기, 인원 세기, 시작, 종료.
 func (s *Service) Tick(now time.Time) {
+	s.autoOpen(now)
 	e := s.now
 	if e == nil {
 		return
@@ -151,6 +160,18 @@ func (s *Service) Tick(now time.Time) {
 			s.publish()
 		}
 	}
+}
+
+// autoOpen 은 정해진 시각이 되면 이벤트를 연다. 이미 열려 있거나 접속한 사람이 없으면 이번은 건너뛴다.
+func (s *Service) autoOpen(now time.Time) {
+	due := !s.nextAuto.IsZero() && !now.Before(s.nextAuto)
+	if due || s.nextAuto.IsZero() {
+		s.nextAuto = now.Truncate(AutoInterval).Add(AutoInterval)
+	}
+	if !due || s.now != nil || len(s.Players.Online()) == 0 {
+		return
+	}
+	_ = s.open(world.Point{X: rand.IntN(s.World.Width()), Y: rand.IntN(s.World.Height())}, now, nil)
 }
 
 // begin 은 지금 구역 안에 있는 사람을 참가자로 정하고 이벤트를 시작한다.

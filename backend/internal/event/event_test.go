@@ -122,3 +122,30 @@ func TestZoneStaysInsideTheMap(t *testing.T) {
 		}
 	}
 }
+
+func TestOpensByItselfEveryHalfHourWhenSomeoneIsOnline(t *testing.T) {
+	s := newService()
+	at := time.Date(2026, 12, 24, 3, 10, 0, 0, time.FixedZone("KST", 9*60*60))
+	half := time.Date(2026, 12, 24, 3, 30, 0, 0, at.Location())
+	s.Tick(at) // 서버가 켜지자마자 열리지는 않는다
+	s.Tick(half)
+	if s.now != nil {
+		t.Fatal("opened with nobody online")
+	}
+	join(s, "p", pt(40, 40))
+	s.Tick(half.Add(AutoInterval - time.Second))
+	if s.now != nil {
+		t.Fatal("opened early")
+	}
+	s.Tick(half.Add(AutoInterval))
+	if s.now == nil || s.now.phase != Gathering {
+		t.Fatalf("event %+v", s.now)
+	}
+	// 열려 있는 동안 다음 때가 되면 건너뛴다
+	s.now.deadline = half.Add(3 * AutoInterval)
+	id := s.now.id
+	s.Tick(half.Add(2 * AutoInterval))
+	if s.now == nil || s.now.id != id {
+		t.Fatalf("event %+v", s.now)
+	}
+}
