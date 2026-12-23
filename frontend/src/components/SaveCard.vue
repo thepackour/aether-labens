@@ -70,7 +70,7 @@ function loadSaved() {
     <template v-else>
       <p v-if="reason === 'leave'">게스트 진행도는 나가면 다시 불러올 수 없어요.</p>
       <p v-else>진행도를 저장하려면 구글로 로그인하세요.</p>
-      <GoogleButton v-if="clientId" :client-id="clientId" @credential="link" />
+      <GoogleButton v-if="clientId" small :client-id="clientId" @credential="link" />
       <div class="row">
         <button v-if="reason === 'leave'" class="danger" :disabled="busy" @click="emit('leave')">그냥 나가기</button>
         <button :disabled="busy" @click="emit('close')">{{ reason === 'leave' ? '계속 플레이' : '나중에' }}</button>
