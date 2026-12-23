@@ -6,7 +6,7 @@ import { AtomView } from '../game/AtomView'
 import { GlowTrail } from '../game/GlowTrail'
 
 /** 게임과 같은 그림으로 내 캐릭터를 크게 보여 준다. moving 이면 좌우로 오가며 이동 빛을 보여 준다. */
-const props = defineProps<{ color: number; score: number; electrons: number; look: Look; moving: boolean }>()
+const props = defineProps<{ color: number; element: number; electrons: number; look: Look; moving: boolean }>()
 
 /** 그림을 그리는 크기. 화면에 보이는 크기는 CSS 로 정한다. */
 const SIZE = 300
@@ -36,7 +36,7 @@ onMounted(async () => {
     return
   }
   app = created
-  const view = new AtomView(props.color, true, props.score, props.electrons, props.look)
+  const view = new AtomView(props.color, true, props.element, props.electrons, props.look)
   // 이동 빛은 칸 좌표로 그리므로, 오가는 칸들이 가운데에 오게 맞춘 판 위에 올린다
   const lane = new Container()
   const zoom = SIZE / ((CELLS + 1.5) * TILE)

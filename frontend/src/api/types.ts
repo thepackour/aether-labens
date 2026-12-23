@@ -30,8 +30,10 @@ export interface PlayerInfo {
   colorIndex: number
   x: number
   y: number
-  /** 캐릭터 원소를 정하는 점수 */
+  /** 다음 핵융합에 필요한 점수 */
   score: number
+  /** 지금 원소의 원자 번호 */
+  element: number
   /** 상점에서 산 전자 수 */
   electrons: number
   look: Look
@@ -90,6 +92,7 @@ export interface PlayerMovedEvent {
   name: string
   colorIndex: number
   score: number
+  element: number
   electrons: number
   look: Look
   from: Point

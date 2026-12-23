@@ -4,14 +4,16 @@ import { atomOf } from '../game/atom'
 import type { HudState } from '../game/GameController'
 
 const props = defineProps<{ state: HudState; canSave: boolean }>()
-defineEmits<{ leave: []; save: []; shop: []; customize: []; achievements: [] }>()
+defineEmits<{ leave: []; save: []; shop: []; customize: []; achievements: []; fusion: [] }>()
 
 const score = computed(() => props.state.me?.score ?? 0)
-const atom = computed(() => atomOf(score.value))
+const atom = computed(() => atomOf(props.state.me?.element ?? 1))
 const progress = computed(() => {
   const { from, next } = atom.value
-  return next === null ? 100 : ((score.value - from) / (next - from)) * 100
+  return next === null ? 100 : Math.min(1, (score.value - from) / (next - from)) * 100
 })
+/** 점수를 다 모아서 양성자와 중성자만 있으면 핵융합할 수 있다 */
+const canFuse = computed(() => atom.value.next !== null && score.value >= atom.value.next)
 
 const now = ref(performance.now())
 let clock: number | undefined
@@ -33,18 +35,19 @@ const connectionLabel = computed(
 <template>
   <div class="hud">
     <div class="top">
-      <div v-if="state.me" class="item atom" title="다음 원소까지">
+      <div v-if="state.me" class="item atom" title="다음 핵융합까지">
         <b>{{ atom.symbol }}</b>
         <span
           class="progress"
           role="progressbar"
-          aria-label="다음 원소까지"
+          aria-label="다음 핵융합까지"
           :aria-valuenow="Math.round(progress)"
           aria-valuemin="0"
           aria-valuemax="100"
         >
           <span :style="{ width: `${progress}%` }" />
         </span>
+        <button v-if="canFuse" class="fuse" @click="$emit('fusion')">핵융합</button>
       </div>
       <div class="item crystals" title="에테르 결정">
         <span class="diamond" role="img" aria-label="에테르 결정" />
@@ -164,6 +167,11 @@ button:focus-visible {
 }
 .customize {
   color: #7dff9b;
+}
+.fuse {
+  margin: -10px 0; /* 누를 자리는 두되 줄 높이는 그대로 */
+  color: #ffd84f;
+  pointer-events: auto;
 }
 .achievements {
   color: #ffd84f;

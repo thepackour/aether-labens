@@ -67,6 +67,8 @@ export const api = {
   moveBlock: (x: number, y: number, direction: Direction) =>
     request<MoveResult>('POST', '/api/moves/block', { x, y, direction }),
   shop: () => request<ShopData>('GET', '/api/shop'),
+  /** 산 양성자와 중성자로 다음 원소가 된다. */
+  fuse: () => request<ShopData>('POST', '/api/fusion'),
   buy: (item: string) => request<ShopData>('POST', '/api/shop/buy', { item }),
   /** 가시광선 에너지를 써서 캐릭터 모습을 바꾼다. */
   restyle: (look: Look) => request<MyPlayer>('POST', '/api/look', look),
