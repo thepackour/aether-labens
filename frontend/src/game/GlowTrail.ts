@@ -92,6 +92,10 @@ export class GlowTrail {
   // ---- 양옆 얇은 곡선
   private readonly step: number
   private strandEnergy: Float32Array
+  /** 멈춘 뒤 지난 시간(ms). 곡선은 출발점부터 끝까지 차례로 지워진다. */
+  private strandEraseTime = 0
+  /** 이 위치(s)보다 뒤의 곡선은 지워졌다 */
+  private strandTail = -Infinity
   /** 곡선은 Canvas 2D 로 그린다. 급하게 꺾이는 꼭짓점도 깔끔하게 이어진다. */
   private readonly strandTex: CanvasTexture
   private readonly strandScale: number
@@ -327,29 +331,18 @@ export class GlowTrail {
   // ------------------------------------------------------------ 양옆 곡선
 
   private stepStrands(dt: number) {
-    // 가운데 빛과 같이: 앞으로 흐르다 도착 지점에서 멈춘다
-    const move = (this.flow * dt) / this.step
-    if (!this.moving && move > 0.002) {
-      const subs = Math.ceil(move / 0.45)
-      const f = move / subs
-      for (let n = 0; n < subs; n++) {
-        const e = this.strandEnergy
-        const out = e.slice()
-        for (let i = 0; i + 1 < e.length; i++) {
-          const m = e[i] * f
-          out[i] -= m
-          out[i + 1] += m
-        }
-        for (let i = 0; i < out.length; i++) out[i] = Math.min(1, out[i])
-        this.strandEnergy = out
-      }
-    }
-    const decay = Math.exp(-dt / 420)
+    const T = this.tile
+    // 갓 지나간 곳일수록 하얗고, 시간이 지나면 파랗게 식는다
+    const decay = Math.exp(-dt / 900)
     const e = this.strandEnergy
-    for (let i = 0; i < e.length; i++) {
-      e[i] *= decay
-      if (e[i] < 0.006) e[i] = 0
-    }
+    for (let i = 0; i < e.length; i++) e[i] *= decay
+    if (this.moving) return
+    // 멈춘 뒤엔 출발점에서 도착점 쪽으로 차례로 지운다(중간에서 멈추지 않고 끝까지)
+    const ERASE_MS = 520
+    this.strandEraseTime += dt
+    const k = Math.min(1, this.strandEraseTime / ERASE_MS)
+    const eased = k * k * (3 - 2 * k)
+    this.strandTail = -T * 0.8 + (this.length + T * 1.6) * eased
   }
 
   /** @return 빛이 남아 있으면 1 */
@@ -372,10 +365,13 @@ export class GlowTrail {
         for (let i = 0; i + 1 < W; i++) {
           const k = (e[Math.max(0, i - 1)] + 2 * e[i] + e[Math.min(W - 1, i + 1)]) / 4
           if (k <= 0.004) continue
-          lit = 1
+          const sAt = i * this.step
+          // 지우개(tail)가 지나간 곳은 사라지고, 바로 앞은 부드럽게 옅어진다
+          const erase = smoothstep(this.strandTail, this.strandTail + T * 0.8, sAt)
+          if (erase <= 0) continue
           // 도착 지점 앞(벽 쪽)에서는 가운데 빛처럼 미리 사그라든다
-          const endFade = smoothstep(this.length + T * 0.05, this.length - T * 0.6, i * this.step)
-          const alpha = Math.min(1, k * 0.7 * GLOW.intensity) * endFade * alphaMul
+          const endFade = smoothstep(this.length + T * 0.05, this.length - T * 0.6, sAt)
+          const alpha = Math.min(1, Math.max(k, 0.35) * 0.7 * GLOW.intensity) * erase * endFade * alphaMul
           if (alpha <= 0.003) continue
           const tint = mixColor(mixColor(GLOW.secondary, GLOW.color, Math.pow(k, 0.6)), 0xffffff, k * whiteMul)
           ctx.strokeStyle = `rgba(${(tint >> 16) & 0xff},${(tint >> 8) & 0xff},${tint & 0xff},${alpha})`
@@ -387,6 +383,7 @@ export class GlowTrail {
       }
     }
     this.strandTex.texture.source.update()
+    lit = this.moving || this.strandTail < this.length + T * 0.8 ? 1 : 0
     return lit
   }
 
