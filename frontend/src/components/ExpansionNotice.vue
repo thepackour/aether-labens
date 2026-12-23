@@ -19,13 +19,8 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 
 <style scoped>
 .notice {
-  position: absolute;
-  top: calc(max(12px, env(safe-area-inset-top)) + 56px);
-  right: 12px;
-  width: min(300px, calc(100% - 24px));
   text-align: right;
   text-shadow: var(--float-shadow);
-  pointer-events: none;
 }
 h2 {
   margin: 0 0 6px;

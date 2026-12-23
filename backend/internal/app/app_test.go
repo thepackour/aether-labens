@@ -57,7 +57,7 @@ func call(t *testing.T, method, url, token, body string) (int, map[string]any) {
 }
 
 func TestAPI(t *testing.T) {
-	_, srv := newServer(t, testConfig())
+	a, srv := newServer(t, testConfig())
 
 	if status, body := call(t, "GET", srv.URL+"/actuator/health", "", ""); status != 200 || body["status"] != "UP" {
 		t.Fatalf("health %d %v", status, body)
@@ -127,6 +127,21 @@ func TestAPI(t *testing.T) {
 	}
 	// 시작 위치가 무작위라, 금 간 블록에 부딪히면 cell-changed 가 먼저 온다
 	expectEvent(t, events, "player-moved", "cell-changed")
+
+	p, _ := a.Players.ByID(created["id"].(string))
+	_ = a.Queue.Run(func() error { p.AddScore(5); return nil })
+	if _, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); !reflect.DeepEqual(body["newAchievements"], []any{"first-goal", "fusion-2"}) {
+		t.Fatalf("new achievements %v", body["newAchievements"])
+	}
+	if status, body := call(t, "POST", srv.URL+"/api/achievements/seen", token, `{"ids":["first-goal"]}`); status != 200 {
+		t.Fatalf("seen %d %v", status, body)
+	}
+	if _, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); !reflect.DeepEqual(body["newAchievements"], []any{"fusion-2"}) {
+		t.Fatalf("new achievements %v", body["newAchievements"])
+	}
+	if status, body := call(t, "GET", srv.URL+"/api/achievements", token, ""); status != 200 || len(body["unlocked"].(map[string]any)) != 2 || body["collected"] == nil {
+		t.Fatalf("achievements %d %v", status, body)
+	}
 
 	if status, body := call(t, "POST", srv.URL+"/api/moves/block", token, `{"x":0,"y":0,"direction":"UP"}`); status != 400 || body["code"] != "NOT_A_COLOR_BLOCK" {
 		t.Fatalf("block %d %v", status, body)
@@ -201,7 +216,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		p.UseColorMove(a.PlayerSvc.Today())
 		p.AddScore(7)
 		p.AddElectron()
-		p.SetLook(player.Look{Proton: 3, Effect: 1})
+		p.SetLook(player.Look{Proton: 3, Effect: 1, Trail: 1})
 		p.AddEnergy("radio", 2)
 		p.AddGlow(p.Position())
 		return nil
@@ -223,7 +238,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	p.SetFundedAt(12)
 	newChunk := a.World.Chunk(3, 1).Bytes()
-	itemsBefore := p.Items()
+	itemsBefore, achievementsBefore := p.Items(), p.Achievements()
 	crystalsBefore := a.Crystals.Len()
 	pos := p.Position()
 	a.Close() // 종료 전 저장
@@ -239,6 +254,9 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	if !reflect.DeepEqual(q.Items(), itemsBefore) {
 		t.Fatalf("items %+v != %+v", q.Items(), itemsBefore)
+	}
+	if !reflect.DeepEqual(q.Achievements(), achievementsBefore) || len(achievementsBefore.Unlocked) < 2 {
+		t.Fatalf("achievements %+v != %+v", q.Achievements(), achievementsBefore)
 	}
 	if b.Crystals.Len() != crystalsBefore {
 		t.Fatalf("crystals %d != %d", b.Crystals.Len(), crystalsBefore)

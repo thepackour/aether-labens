@@ -2,6 +2,7 @@ package shop
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -189,11 +190,17 @@ func TestRestyleCostsOnePerChangeAndResetIsFree(t *testing.T) {
 	}
 	_, err := f.svc.Restyle(f.me, player.Look{Proton: 3, Orbit: 1, Effect: 1})
 	expect(t, err, apperr.EnergyNotOwned)
-	_, err = f.svc.Restyle(f.me, player.Look{Proton: player.LookColors + 1})
-	expect(t, err, apperr.InvalidInput)
+	for _, bad := range []player.Look{{Proton: player.LookColors + 1}, {Trail: player.LookTrails + 1}} {
+		_, err = f.svc.Restyle(f.me, bad)
+		expect(t, err, apperr.InvalidInput)
+	}
 	// 그대로 두거나 기본으로 되돌리는 것은 공짜다
 	me = must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{Proton: 2}))
 	if me.Energy[Visible] != 1 || me.Look != (player.Look{Proton: 2}) {
+		t.Fatalf("got %+v", me)
+	}
+	me = must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{Proton: 2, Trail: 1}))
+	if me.Energy[Visible] != 0 || me.Look.Trail != 1 {
 		t.Fatalf("got %+v", me)
 	}
 }
@@ -224,5 +231,25 @@ func TestXRayTeleportsTwiceADay(t *testing.T) {
 	expect(t, err, apperr.XRayLimit)
 	if f.me.Energy(XRay) != 1 {
 		t.Fatalf("실패하면 에너지를 쓰지 않아야 합니다: %d", f.me.Energy(XRay))
+	}
+}
+
+func TestShopAchievements(t *testing.T) {
+	f := newFixture(t)
+	got := must[Response](t)(f.svc.Buy(f.me, Electron)).Me.NewAchievements
+	if !slices.Equal(got, []string{player.EtherMerch, player.Stabilization}) {
+		t.Fatalf("got %v", got)
+	}
+	f.me.SeeAchievements(got)
+	f.me.AddEnergy(Visible, 1)
+	f.me.AddEnergy(XRay, 1)
+	// 에너지를 쓰지 않는 꾸미기는 달성이 아니다
+	if me := must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{})); len(me.NewAchievements) != 0 {
+		t.Fatalf("got %v", me.NewAchievements)
+	}
+	must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{Proton: 1}))
+	to := pt(45, 45)
+	if r := must[UseResponse](t)(f.svc.Use(f.me, XRay, &to)); !slices.Equal(r.Me.NewAchievements, []string{player.Excited, player.QuantumLeap}) {
+		t.Fatalf("got %v", r.Me.NewAchievements)
 	}
 }

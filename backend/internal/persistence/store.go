@@ -63,6 +63,8 @@ var addedColumns = []struct{ table, column, ddl string }{
 	{"player", "score", `ALTER TABLE player ADD COLUMN score INT NOT NULL DEFAULT 0`},
 	// 상점에서 산 것들(player.Items)
 	{"player", "items", `ALTER TABLE player ADD COLUMN items JSON NULL`},
+	// 업적(player.Achievements). NULL 이면 업적이 생기기 전에 저장된 플레이어다
+	{"player", "achievements", `ALTER TABLE player ADD COLUMN achievements JSON NULL`},
 }
 
 type Store struct{ db *sql.DB }
@@ -122,6 +124,7 @@ type PlayerRow struct {
 	Date                *time.Time
 	GoogleSub           string
 	Items               player.Items
+	Achievements        player.Achievements
 	Sessions            []string // nil 이면 로그인 토큰은 바뀌지 않았다
 }
 
@@ -134,7 +137,7 @@ func PlayerRowOf(p *player.Player) PlayerRow {
 	}
 	return PlayerRow{ID: p.ID, TokenHash: p.TokenHash, Name: p.Name, ColorIndex: p.ColorIndex,
 		X: pos.X, Y: pos.Y, Crystals: p.Crystals, Score: p.Score(), Used: p.ColorMovesUsed, Date: date, GoogleSub: p.GoogleSub,
-		Items: p.Items()}
+		Items: p.Items(), Achievements: p.Achievements()}
 }
 
 func (s *Store) LoadChunks(ctx context.Context) ([]ChunkRow, error) {
@@ -177,7 +180,7 @@ func (s *Store) LoadPlayers(ctx context.Context) ([]*player.Player, error) {
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, token_hash, name, color_index, x, y, crystals,
-		color_moves_used, color_moves_date, google_sub, score, items FROM player`)
+		color_moves_used, color_moves_date, google_sub, score, items, achievements FROM player`)
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +190,8 @@ func (s *Store) LoadPlayers(ctx context.Context) ([]*player.Player, error) {
 		var r PlayerRow
 		var date sql.NullTime
 		var googleSub sql.NullString
-		var items []byte
-		if err := rows.Scan(&r.ID, &r.TokenHash, &r.Name, &r.ColorIndex, &r.X, &r.Y, &r.Crystals, &r.Used, &date, &googleSub, &r.Score, &items); err != nil {
+		var items, achievements []byte
+		if err := rows.Scan(&r.ID, &r.TokenHash, &r.Name, &r.ColorIndex, &r.X, &r.Y, &r.Crystals, &r.Used, &date, &googleSub, &r.Score, &items, &achievements); err != nil {
 			return nil, err
 		}
 		if date.Valid {
@@ -203,6 +206,14 @@ func (s *Store) LoadPlayers(ctx context.Context) ([]*player.Player, error) {
 				return nil, fmt.Errorf("플레이어 %s 의 아이템을 읽지 못했습니다: %w", r.ID, err)
 			}
 			p.RestoreItems(r.Items)
+		}
+		if len(achievements) > 0 {
+			if err := json.Unmarshal(achievements, &r.Achievements); err != nil {
+				return nil, fmt.Errorf("플레이어 %s 의 업적을 읽지 못했습니다: %w", r.ID, err)
+			}
+			p.RestoreAchievements(r.Achievements)
+		} else {
+			p.BackfillAchievements()
 		}
 		out = append(out, p)
 	}
@@ -252,15 +263,19 @@ func (s *Store) Save(ctx context.Context, chunks []ChunkRow, players []PlayerRow
 		if err != nil {
 			return err
 		}
+		achievements, err := json.Marshal(p.Achievements)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO player (id, token_hash, name, color_index, x, y, crystals,
-				color_moves_used, color_moves_date, google_sub, score, items, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
+				color_moves_used, color_moves_date, google_sub, score, items, achievements, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
 			ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash), google_sub = VALUES(google_sub),
 				x = VALUES(x), y = VALUES(y), crystals = VALUES(crystals), score = VALUES(score),
-				items = VALUES(items),
+				items = VALUES(items), achievements = VALUES(achievements),
 				color_moves_used = VALUES(color_moves_used), color_moves_date = VALUES(color_moves_date),
 				updated_at = VALUES(updated_at)`,
-			p.ID, p.TokenHash, p.Name, p.ColorIndex, p.X, p.Y, p.Crystals, p.Used, date, googleSub, p.Score, string(items)); err != nil {
+			p.ID, p.TokenHash, p.Name, p.ColorIndex, p.X, p.Y, p.Crystals, p.Used, date, googleSub, p.Score, string(items), string(achievements)); err != nil {
 			return err
 		}
 		if p.Sessions == nil {

@@ -13,7 +13,6 @@ import type {
   WorldExpandedEvent,
   WorldInfo,
 } from '../api/types'
-import { atomOf } from './atom'
 import { CellType, cellType, cellValue } from './cell'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { GameScene } from './GameScene'
@@ -436,14 +435,12 @@ export class GameController {
       const cell = this.store.getCell(block.x, block.y)
       const result = await api.moveBlock(block.x, block.y, direction)
       for (const c of result.changedCells) this.applyCell(c)
-      const before = atomOf(this.me?.score ?? 0)
-      const after = atomOf(result.me.score)
       this.setMe(result.me)
       if (result.scored) {
         this.select(null)
         if (cell !== undefined) this.scene.playGoal(result.to, cellValue(cell))
         this.scene.syncPlayers()
-        this.toast(after.number > before.number ? `${after.name}(${after.symbol}) 원자로 업그레이드!` : `점수 +${result.scored}`)
+        this.toast(`점수 +${result.scored}`) // 원소 업그레이드는 업적 알림이 알려 준다
         return
       }
       const moved = result.from.x !== result.to.x || result.from.y !== result.to.y

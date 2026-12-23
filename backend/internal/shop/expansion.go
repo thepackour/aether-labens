@@ -71,6 +71,7 @@ func (s *Service) fund(p *player.Player) error {
 		return apperr.New(apperr.NotEnoughCrystals)
 	}
 	p.AddCrystals(-e.Price)
+	p.Unlock(player.EtherMerch)
 	p.SetFundedAt(e.WidthChunks * e.HeightChunks)
 	if e.Funded+1 < e.Goal {
 		return nil
