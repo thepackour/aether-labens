@@ -1,6 +1,8 @@
 import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
 import { AtomView } from './AtomView'
 import { GlowTrail } from './GlowTrail'
+import { ParallaxView } from './ParallaxView'
+import { Starfield } from './Starfield'
 import { WallTint } from './wallTint'
 import type { PlayerInfo, Point } from '../api/types'
 import { CellType, cellType, cellValue, isSolid } from './cell'
@@ -54,7 +56,9 @@ interface Trail {
  */
 export class GameScene {
   private app = new Application()
-  private stars = new Container()
+  private stars!: Starfield
+  /** 맵 앞뒤의 장식 블록 */
+  private parallax!: ParallaxView
   private world = new Container()
   private chunkLayer = new Container()
   private wallLineLayer = new Container()
@@ -92,8 +96,9 @@ export class GameScene {
     })
     host.appendChild(this.app.canvas)
 
-    this.buildBackground()
-    this.app.stage.addChild(this.stars, this.world)
+    this.stars = new Starfield(this.app.renderer.resolution)
+    this.parallax = new ParallaxView(this.app.renderer, TILE)
+    this.app.stage.addChild(this.stars.root, this.parallax.back, this.world, this.parallax.front)
     this.world.addChild(this.chunkLayer, this.wallLineLayer, this.crystalLayer, this.trailLayer, this.playerLayer, this.selection)
 
     this.app.renderer.on('resize', () => this.updateScale())
@@ -109,7 +114,12 @@ export class GameScene {
   }
 
   destroy() {
-    if (this.ready) this.app.destroy(true, { children: true })
+    if (this.ready) {
+      this.app.destroy(true, { children: true })
+      // 화면이 쓰던 텍스처라 화면을 먼저 지운 다음에 지운다
+      this.stars.destroy()
+      this.parallax.destroy()
+    }
     this.ready = false
   }
 
@@ -446,7 +456,8 @@ export class GameScene {
       const camX = (me.x + 0.5) * TILE
       const camY = (me.y + 0.5) * TILE
       this.world.position.set(width / 2 - camX * this.scale, height / 2 - camY * this.scale)
-      this.stars.position.set(-camX * this.scale * 0.15, -camY * this.scale * 0.15)
+      this.stars.update(camX, camY, this.scale, width, height)
+      this.parallax.update(camX, camY, this.scale, width, height)
     }
 
     // 벽 색 필터: 지금 화면에 보이는 영역 전체
@@ -495,20 +506,5 @@ export class GameScene {
     }
     if (trail.view.anim !== trail.anim) trail.glow.stop(trail.anim!.to)
     return trail.glow.update(t, trail.view.anim === trail.anim ? trail.view : null)
-  }
-
-  private buildBackground() {
-    const g = new Graphics()
-    // 성운
-    for (let i = 0; i < 14; i++) {
-      const color = Palette.nebula[i % Palette.nebula.length]
-      g.circle(Math.random() * 4000 - 500, Math.random() * 4000 - 500, 200 + Math.random() * 380).fill({ color, alpha: 0.07 })
-    }
-    // 별
-    for (let i = 0; i < 900; i++) {
-      const r = Math.random() < 0.08 ? 1.6 : 0.8
-      g.circle(Math.random() * 4000 - 500, Math.random() * 4000 - 500, r).fill({ color: Palette.star, alpha: 0.2 + Math.random() * 0.6 })
-    }
-    this.stars.addChild(g)
   }
 }
