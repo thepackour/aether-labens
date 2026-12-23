@@ -2,7 +2,7 @@ import { apiUrl } from './client'
 
 export type StreamHandler = (type: string, id: number, data: unknown) => void
 
-const EVENT_TYPES = ['hello', 'resync', 'player-joined', 'player-left', 'player-moved', 'cell-changed', 'block-moved']
+const EVENT_TYPES = ['hello', 'resync', 'player-joined', 'player-left', 'player-moved', 'cell-changed', 'block-moved', 'block-scored']
 
 /**
  * 서버 → 클라이언트 SSE 스트림.

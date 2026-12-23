@@ -2,6 +2,7 @@ import { api, ApiError } from '../api/client'
 import { GameStream } from '../api/stream'
 import type {
   BlockMovedEvent,
+  BlockScoredEvent,
   CellChange,
   Direction,
   MyPlayer,
@@ -11,7 +12,7 @@ import type {
   WorldInfo,
 } from '../api/types'
 import { atomOf } from './atom'
-import { CellType, cellType } from './cell'
+import { CellType, cellType, cellValue } from './cell'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { GameScene } from './GameScene'
 import { bindInput } from './input'
@@ -205,6 +206,17 @@ export class GameController {
         if (!this.store.isStale(e.to, id)) this.applyCell({ ...e.to, cell: e.cell })
         break
       }
+      case 'block-scored': {
+        const e = data as BlockScoredEvent
+        if (e.by === this.me?.id) return // 내 점수는 응답으로 이미 반영했다
+        this.scene.playGoal(e.at, e.color)
+        const player = this.store.players.get(e.by)
+        if (player) {
+          this.store.players.set(e.by, { ...player, score: e.score })
+          this.scene.syncPlayers()
+        }
+        break
+      }
     }
     this.updateHud({})
   }
@@ -250,15 +262,12 @@ export class GameController {
       const result = await api.movePlayer(direction)
       for (const c of result.collected) this.store.takeCrystal(c.x, c.y)
       for (const c of result.changedCells) this.applyCell(c)
-      const before = atomOf(this.me?.score ?? 0)
-      const after = atomOf(result.me.score)
       this.me = result.me
       const info = this.store.players.get(result.me.id)
       if (info) this.store.players.set(info.id, { ...info, score: result.me.score, x: result.to.x, y: result.to.y })
       if (result.collected.length) this.toast(`에테르 결정 +${result.collected.length}`)
       this.updateHud({ me: this.me })
       await new Promise<void>((resolve) => this.scene.animateMove(result.me.id, result.from, result.to, resolve))
-      if (after.number > before.number) this.toast(`${after.name}(${after.symbol}) 원자로 업그레이드!`)
       this.scene.syncCrystals()
       this.scene.syncPlayers()
       void this.ensureChunksAround(result.to)
@@ -269,9 +278,22 @@ export class GameController {
 
   private async moveBlock(block: Point, direction: Direction) {
     try {
+      const cell = this.store.getCell(block.x, block.y)
       const result = await api.moveBlock(block.x, block.y, direction)
       for (const c of result.changedCells) this.applyCell(c)
+      const before = atomOf(this.me?.score ?? 0)
+      const after = atomOf(result.me.score)
       this.me = result.me
+      if (result.scored) {
+        this.select(null)
+        if (cell !== undefined) this.scene.playGoal(result.to, cellValue(cell))
+        const info = this.store.players.get(result.me.id)
+        if (info) this.store.players.set(info.id, { ...info, score: result.me.score })
+        this.scene.syncPlayers()
+        this.toast(after.number > before.number ? `${after.name}(${after.symbol}) 원자로 업그레이드!` : `점수 +${result.scored}`)
+        this.updateHud({ me: this.me })
+        return
+      }
       const moved = result.from.x !== result.to.x || result.from.y !== result.to.y
       this.select(moved ? result.to : block)
       this.updateHud({ me: this.me })

@@ -193,7 +193,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	if _, err := a.Movement.MovePlayer(p, movement.Direction{DX: 1}); err != nil {
 		t.Fatal(err)
 	}
-	_ = a.Queue.Run(func() error { p.UseColorMove(a.PlayerSvc.Today()); return nil })
+	_ = a.Queue.Run(func() error { p.UseColorMove(a.PlayerSvc.Today()); p.AddScore(7); return nil })
 	crystalsBefore := a.Crystals.Len()
 	pos := p.Position()
 	a.Close() // 종료 전 저장
@@ -204,7 +204,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	defer b.Close()
 	q, ok := b.Players.ByID(created.ID)
-	if !ok || q.Position() != pos || q.Name != "저장" || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
+	if !ok || q.Position() != pos || q.Name != "저장" || q.Score() != 7 || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
 		t.Fatalf("restored %+v", q)
 	}
 	if b.Crystals.Len() != crystalsBefore {

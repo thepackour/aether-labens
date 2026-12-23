@@ -4,6 +4,7 @@ export const CellType = {
   WALL: 1,
   CRACKED: 2,
   COLOR: 3,
+  GOAL: 4,
 } as const
 
 export type CellTypeCode = (typeof CellType)[keyof typeof CellType]
@@ -11,7 +12,11 @@ export type CellTypeCode = (typeof CellType)[keyof typeof CellType]
 export const cellType = (cell: number): number => (cell & 0xf0) >> 4
 export const cellValue = (cell: number): number => cell & 0x0f
 export const makeCell = (type: number, value: number): number => ((type & 0xf) << 4) | (value & 0xf)
-export const isSolid = (cell: number): boolean => cellType(cell) !== CellType.EMPTY
+/** 부딪히면 멈추는 칸인지. 색 칸은 그냥 지나간다. */
+export const isSolid = (cell: number): boolean => {
+  const type = cellType(cell)
+  return type === CellType.WALL || type === CellType.CRACKED || type === CellType.COLOR
+}
 
 export function decodeBase64(base64: string): Uint8Array {
   const binary = atob(base64)

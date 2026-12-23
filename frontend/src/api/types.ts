@@ -52,6 +52,8 @@ export interface MoveResult {
   to: Point
   collected: Point[]
   changedCells: CellChange[]
+  /** 이번 이동으로 얻은 점수 */
+  scored: number
   me: MyPlayer
   eventId: number
 }
@@ -71,4 +73,13 @@ export interface BlockMovedEvent {
   from: Point
   to: Point
   cell: number
+}
+
+/** 누군가 색상 블록을 같은 색 칸에 넣었다. */
+export interface BlockScoredEvent {
+  by: string
+  at: Point
+  color: number
+  /** 넣은 플레이어의 새 점수 */
+  score: number
 }
