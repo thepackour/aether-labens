@@ -44,7 +44,7 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 		if !p.Online() {
 			return apperr.New(apperr.PlayerOffline)
 		}
-		r := Slide(s.board(), p.Position(), d)
+		r := Slide(board{s, p}, p.Position(), d)
 
 		collected := []world.Point{}
 		for _, pt := range r.Passed {
@@ -167,16 +167,29 @@ func (s *Service) change(p world.Point) CellChange {
 	return CellChange{X: p.X, Y: p.Y, Cell: int(s.World.Get(p))}
 }
 
-type board struct{ s *Service }
+type board struct {
+	s *Service
+	// mover 는 움직이는 플레이어다. 블록을 움직일 때는 nil 이다.
+	mover *player.Player
+}
 
 func (b board) Solid(p world.Point) bool {
 	return !b.s.World.InBounds(p) || b.s.World.TypeAt(p).Solid()
 }
-func (b board) Occupied(p world.Point) bool   { _, ok := b.s.Players.OnlineAt(p); return ok }
+
+// Occupied 는 다른 플레이어가 있거나, 참가자가 나갈 수 없는 이벤트 구역의 바깥 칸인지다.
+func (b board) Occupied(p world.Point) bool {
+	if b.mover != nil && b.s.Events.Fenced(b.mover, p) {
+		return true
+	}
+	_, ok := b.s.Players.OnlineAt(p)
+	return ok
+}
+
 func (b board) HasCrystal(p world.Point) bool { return b.s.Crystals.Has(p) || b.s.Events.HasCrystal(p) }
 func (b board) Goal(p world.Point) (int, bool) {
 	c := b.s.World.Get(p)
 	return c.Value(), c.Type() == world.Goal
 }
 
-func (s *Service) board() Board { return board{s} }
+func (s *Service) board() Board { return board{s: s} }

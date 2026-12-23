@@ -282,3 +282,31 @@ func TestFiftyCellSlideUnlocksContraction(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 }
+
+func TestEventZoneHoldsParticipantsUntilItEnds(t *testing.T) {
+	f := newFixture(t)
+	outsider := player.New("p2", player.HashToken("t2"), "out", 0, pt(10, 41))
+	f.repo.Save(outsider)
+	if err := f.psvc.Connect(outsider); err != nil {
+		t.Fatal(err)
+	}
+	f.w.Set(pt(49, 40), world.NewCell(world.Cracked, 3)) // 구역 바로 밖
+	f.w.Set(pt(60, 41), world.NewCell(world.Wall, 0))
+	if err := f.svc.Events.Open(f.me.Position(), nil); err != nil { // 구역은 (32,32)~(48,48)
+		t.Fatal(err)
+	}
+	start := time.Now().Add(event.GatherTime)
+	f.svc.Events.Tick(start)
+
+	r, err := f.svc.MovePlayer(f.me, right)
+	if err != nil || r.To != pt(48, 40) || len(r.ChangedCells) != 0 {
+		t.Fatalf("got %+v %v", r, err)
+	}
+	if r, _ := f.svc.MovePlayer(outsider, right); r.To != pt(59, 41) {
+		t.Fatalf("outsider stopped at %v", r.To)
+	}
+	f.svc.Events.Tick(start.Add(time.Hour))
+	if r, _ := f.svc.MovePlayer(f.me, down); r.To.Y <= 48 {
+		t.Fatalf("still held at %v", r.To)
+	}
+}

@@ -51,11 +51,11 @@ func TestOnlyPlayersInsideAfterOneMinuteTakePart(t *testing.T) {
 
 	move(s, leaver, pt(5, 5))
 	friend := join(s, "friend", pt(48, 48)) // 구역의 맨 끝 칸
-	s.tick(start.Add(59 * time.Second))
+	s.Tick(start.Add(59 * time.Second))
 	if s.now.phase != Gathering || s.now.gathered != 2 || len(s.now.crystals) != 0 {
 		t.Fatalf("before a minute: %+v", s.state())
 	}
-	s.tick(start.Add(60 * time.Second))
+	s.Tick(start.Add(60 * time.Second))
 	if st := s.state(); st.Phase != Running || len(st.Players) != 2 || len(st.Crystals) != crystalsBase+2*crystalsPerPlayer {
 		t.Fatalf("after a minute: %+v", st)
 	}
@@ -84,7 +84,7 @@ func TestOnlyPlayersInsideAfterOneMinuteTakePart(t *testing.T) {
 		t.Fatalf("ranking %+v", st.Players)
 	}
 
-	s.tick(start.Add(GatherTime + crystalTime))
+	s.Tick(start.Add(GatherTime + crystalTime))
 	if s.now != nil || s.HasCrystal(c) {
 		t.Fatal("event should be over")
 	}
@@ -94,7 +94,7 @@ func TestEndsWhenEveryCrystalIsTaken(t *testing.T) {
 	s := newService()
 	p := join(s, "p", pt(40, 40))
 	_ = s.Open(p.Position(), nil)
-	s.tick(s.now.deadline)
+	s.Tick(s.now.deadline)
 	all := s.state().Crystals
 	if got := s.Collect(p, all...); len(got) != len(all) || s.now != nil {
 		t.Fatalf("collected %d of %d, event %v", len(got), len(all), s.now)
@@ -107,7 +107,7 @@ func TestCancelledWhenNobodyComes(t *testing.T) {
 	refunds := 0
 	_ = s.Open(p.Position(), func() { refunds++ })
 	move(s, p, pt(80, 80))
-	s.tick(s.now.deadline)
+	s.Tick(s.now.deadline)
 	if s.now != nil || refunds != 1 {
 		t.Fatalf("event %v, refunds %d", s.now, refunds)
 	}

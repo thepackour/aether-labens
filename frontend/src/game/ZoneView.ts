@@ -36,7 +36,8 @@ export class ZoneView {
     this.area
       .rect(0, 0, side, side)
       .fill({ color: Palette.zone, alpha: 0.07 })
-      .stroke({ width: 2, color: Palette.zone, alpha: 0.3 })
+      // 진행 중에는 참가자를 막는 벽이라 또렷하게 그린다
+      .stroke(event.phase === 'running' ? { width: 3, color: Palette.zone, alpha: 0.7 } : { width: 2, color: Palette.zone, alpha: 0.3 })
     this.waves = [0, 1, 2].map(() =>
       new Graphics()
         .rect(-side / 2, -side / 2, side, side)

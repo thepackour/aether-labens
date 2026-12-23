@@ -191,6 +191,9 @@ func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point
 	if _, taken := s.Players.OnlineAt(to); taken || s.World.TypeAt(to).Solid() {
 		return nil, apperr.New(apperr.TargetBlocked)
 	}
+	if s.Events.Fenced(p, to) {
+		return nil, apperr.New(apperr.EventFence)
+	}
 	from := p.Position()
 	collected := []world.Point{}
 	if s.Crystals.Take(to) {

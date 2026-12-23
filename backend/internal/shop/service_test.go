@@ -267,3 +267,16 @@ func TestShopAchievements(t *testing.T) {
 		t.Fatalf("got %v", r.Me.NewAchievements)
 	}
 }
+
+func TestXRayCannotLeaveTheEventZone(t *testing.T) {
+	f := newFixture(t)
+	f.me.AddEnergy(XRay, 1)
+	if err := f.events.Open(f.me.Position(), nil); err != nil {
+		t.Fatal(err)
+	}
+	f.events.Tick(time.Now().Add(event.GatherTime))
+	out, in := pt(49, 40), pt(48, 40)
+	_, err := f.svc.Use(f.me, XRay, &out)
+	expect(t, err, apperr.EventFence)
+	must[UseResponse](t)(f.svc.Use(f.me, XRay, &in))
+}

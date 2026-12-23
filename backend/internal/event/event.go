@@ -124,7 +124,7 @@ func (s *Service) Run(stop <-chan struct{}) {
 	for {
 		select {
 		case now := <-ticker.C:
-			if err := s.Queue.Run(func() error { s.tick(now); return nil }); err != nil {
+			if err := s.Queue.Run(func() error { s.Tick(now); return nil }); err != nil {
 				slog.Error("이벤트를 진행하지 못했습니다", "err", err)
 			}
 		case <-stop:
@@ -133,7 +133,8 @@ func (s *Service) Run(stop <-chan struct{}) {
 	}
 }
 
-func (s *Service) tick(now time.Time) {
+// Tick 은 now 가 되었을 때 할 일을 한다: 인원 세기, 시작, 종료.
+func (s *Service) Tick(now time.Time) {
 	e := s.now
 	if e == nil {
 		return
@@ -191,12 +192,22 @@ func (s *Service) finish(phase Phase) {
 func (s *Service) inside() []*player.Player {
 	var out []*player.Player
 	for _, p := range s.Players.Online() {
-		pos, o := p.Position(), s.now.origin
-		if pos.X >= o.X && pos.Y >= o.Y && pos.X < o.X+ZoneSize && pos.Y < o.Y+ZoneSize {
+		if s.now.contains(p.Position()) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+func (e *current) contains(pt world.Point) bool {
+	return pt.X >= e.origin.X && pt.Y >= e.origin.Y && pt.X < e.origin.X+ZoneSize && pt.Y < e.origin.Y+ZoneSize
+}
+
+// Fenced 는 p 가 to 로 가면 구역을 벗어나는지다. 진행하는 동안 참가자는 구역 밖으로 나가지 못한다.
+// 다시 접속하면서 구역 밖에 놓인 참가자는 막지 않아, 스스로 돌아올 수 있다.
+func (s *Service) Fenced(p *player.Player, to world.Point) bool {
+	e := s.now
+	return e != nil && e.phase == Running && e.entry(p.ID) != nil && e.contains(p.Position()) && !e.contains(to)
 }
 
 func (e *current) entry(id string) *Entry {
