@@ -27,6 +27,7 @@ const (
 	BlockScored      = "block-scored"
 	ZoneEvent        = "zone-event"     // 구역 이벤트가 열리거나 단계가 바뀌었다
 	ZoneCollected    = "zone-collected" // 참가자가 이벤트 결정을 주웠다
+	WorldExpanded    = "world-expanded"
 	Resync           = "resync"
 	Hello            = "hello"
 )

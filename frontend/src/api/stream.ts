@@ -4,7 +4,7 @@ export type StreamHandler = (type: string, id: number, data: unknown) => void
 
 const EVENT_TYPES = [
   'hello', 'resync', 'player-joined', 'player-left', 'player-moved', 'player-updated', 'player-teleported',
-  'cell-changed', 'block-moved', 'block-scored', 'zone-event', 'zone-collected',
+  'cell-changed', 'block-moved', 'block-scored', 'zone-event', 'zone-collected', 'world-expanded',
 ]
 
 /**

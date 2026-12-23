@@ -116,8 +116,30 @@ export interface ShopOffer {
   onSale: boolean
 }
 
+/** 모두가 암흑 에너지를 보태는 맵 확장 모금함 */
+export interface Expansion {
+  price: number
+  funded: number
+  /** 맵이 넓어지는 데 필요한 사람 수 */
+  goal: number
+  /** 이번 확장에 이미 보탰는지 */
+  joined: boolean
+  /** 구글 계정을 연결해야 살 수 있는지 */
+  needsGoogle: boolean
+  widthChunks: number
+  heightChunks: number
+  nextWidthChunks: number
+  nextHeightChunks: number
+}
+
+export interface WorldExpandedEvent {
+  widthChunks: number
+  heightChunks: number
+}
+
 export interface ShopData {
   offers: ShopOffer[]
+  expansion: Expansion
   me: MyPlayer
 }
 

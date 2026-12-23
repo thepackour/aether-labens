@@ -37,9 +37,11 @@ func newFixture(t *testing.T) *fixture {
 	psvc := &player.Service{Players: repo, World: w, Crystals: field, Queue: q, Broadcaster: b,
 		Location: time.UTC, DailyMoves: 6, ViewRadius: 10}
 	events := &event.Service{World: w, Crystals: field, Players: repo, Queue: q, Broadcaster: b}
+	csvc := &crystal.Service{Field: field, World: w, Queue: q, Broadcaster: b, Location: time.UTC, PerCell: 0.017,
+		Occupied: func(p world.Point) bool { _, ok := repo.OnlineAt(p); return ok }}
 	f := &fixture{events: events, w: w, field: field, repo: repo, psvc: psvc,
 		move: &movement.Service{World: w, Crystals: field, Events: events, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 6},
-		svc:  &Service{World: w, Crystals: field, Events: events, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10}}
+		svc:  &Service{World: w, Crystals: field, Events: events, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, CrystalSvc: csvc, WorldSeed: 1}}
 	f.me = f.join(t, "p1", pt(40, 40))
 	f.me.AddCrystals(1000)
 	return f

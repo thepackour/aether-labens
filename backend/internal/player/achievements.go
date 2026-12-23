@@ -16,6 +16,7 @@ const (
 	Contraction   = "contraction"   // 길이 수축
 	QuantumLeap   = "quantum-leap"  // 양자 도약
 	Excited       = "excited"       // 들뜬 상태
+	Expanding     = "expanding"     // 우주 팽창
 	ToTheSun      = "to-the-sun"    // 수소 모아 태양까지
 	Interference  = "interference"  // 간섭
 )

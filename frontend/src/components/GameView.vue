@@ -12,6 +12,7 @@ import AchievementsView from './AchievementsView.vue'
 import CustomizeView from './CustomizeView.vue'
 import EnergyPicker from './EnergyPicker.vue'
 import EventPanel from './EventPanel.vue'
+import ExpansionNotice from './ExpansionNotice.vue'
 import GameHud from './GameHud.vue'
 import SaveCard, { type SaveReason } from './SaveCard.vue'
 import ShopView from './ShopView.vue'
@@ -30,6 +31,7 @@ const hud = shallowRef<HudState>({
   aiming: false,
   thermalUntil: 0,
   zoneEvent: null,
+  expanded: null,
 })
 const failed = ref<string | null>(null)
 let controller: GameController | null = null
@@ -89,6 +91,12 @@ function closeShop() {
   saveCard.value ??= 'shop'
 }
 
+/** 암흑 에너지는 계정을 연결해야 살 수 있다 */
+function linkFromShop() {
+  panel.value = null
+  saveCard.value = 'save'
+}
+
 function linked() {
   saveCard.value = null
   controller?.markGoogleLinked()
@@ -145,6 +153,15 @@ onBeforeUnmount(() => {
     />
     <div class="system" :class="{ below: hud.zoneEvent }">
       <Transition name="slide">
+        <!-- 상점에 가려진 채 사라지지 않게, 게임 화면으로 돌아오면 보여 준다 -->
+        <ExpansionNotice
+          v-if="hud.expanded && panel === null"
+          :key="hud.expanded.widthChunks * hud.expanded.heightChunks"
+          v-bind="hud.expanded"
+          @close="controller?.dismissExpanded()"
+        />
+      </Transition>
+      <Transition name="slide">
         <AchievementNotice v-if="noticeInfo" :key="noticeInfo.id" :info="noticeInfo" />
       </Transition>
       <Transition name="slide">
@@ -162,8 +179,10 @@ onBeforeUnmount(() => {
     <Transition name="shop">
       <ShopView
         v-if="panel === 'shop'"
+        :map-chunks="(hud.world?.widthChunks ?? 0) * (hud.world?.heightChunks ?? 0)"
         :start="shopCategory"
         @close="closeShop"
+        @link="linkFromShop"
         @bought="(me) => controller?.applyPurchase(me)"
         @fused="fused"
       />
@@ -186,7 +205,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
 }
-/* 시스템 메시지 자리. 업적 알림과 저장 안내가 겹치지 않게 위아래로 쌓는다 */
+/* 시스템 메시지 자리. 맵 확장·업적 알림과 저장 안내가 겹치지 않게 위아래로 쌓는다 */
 .system {
   position: absolute;
   top: calc(max(12px, env(safe-area-inset-top)) + 56px);
