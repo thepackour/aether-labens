@@ -6,7 +6,7 @@ import type { Point } from '../api/types'
  * 멈추면 관성으로 앞으로 밀리며 퍼졌다가 사라진다.
  *
  * 가운데 빛은 경로 주변의 작은 2D 격자 위에서 흐른다(빛 세기 + 갓 지나간 열기).
- * - 움직이는 방향으로 흘러가다가 벽(막힌 칸)을 만나면 넘어가지 못하고 튕겨 나와 반대로 흐르며, 일부는 옆으로 퍼진다.
+ * - 움직이는 방향으로 흘러가다가 도착 칸 한가운데(캐릭터가 멈춘 곳)에서 멈춰 쌓인다. 튕기지 않는다.
  * - 벽에 가까울수록 빛이 서서히 옅어져, 벽에 닿기 전에 사그라든다(벽에서 끊겨 보이지 않게).
  * - 옆으로 천천히 번지기도 하지만, 경로에서 멀어질수록 빨리 사라져 너무 넓게 퍼지지 않는다.
  * - 빛은 출발 지점에서 도착 지점까지 남는다. 칼로 자른 듯한 경계는 없다.
@@ -88,17 +88,13 @@ export class GlowTrail {
   private readonly fade: Float32Array
   /** 벽에서 떨어진 정도(0 = 벽에 붙음, 1 = 충분히 멂). 그릴 때 빛 세기에 곱한다. */
   private readonly wallFade: Float32Array
-  /** 앞으로 흐르는 빛 / 벽에 튕겨 뒤로 흐르는 빛 */
   private energy: Float32Array
-  private energyB: Float32Array
   private heat: Float32Array
-  private heatB: Float32Array
   private readonly field: CanvasTexture
 
   // ---- 양옆 얇은 곡선
   private readonly step: number
   private strandEnergy: Float32Array
-  private strandEnergyB: Float32Array
   private readonly strandTex: CanvasTexture
 
   constructor(
@@ -125,9 +121,7 @@ export class GlowTrail {
     this.fade = new Float32Array(n)
     this.wallFade = new Float32Array(n)
     this.energy = new Float32Array(n)
-    this.energyB = new Float32Array(n)
     this.heat = new Float32Array(n)
-    this.heatB = new Float32Array(n)
     for (let j = 0; j < this.ny; j++) {
       for (let i = 0; i < this.nx; i++) {
         const s = this.s0 + (i + 0.5) * this.h
@@ -137,7 +131,7 @@ export class GlowTrail {
         // 경로 옆 0.7칸, 출발 지점 뒤, 도착 지점 앞을 벗어나면 점점 빨리 사라진다
         const side = smoothstep(T * 0.7, T * 2.2, Math.abs(u))
         const back = smoothstep(-T * 0.2, -T * 1.3, s)
-        const ahead = smoothstep(this.length + T * 0.2, this.length + T * 1.3, s)
+        const ahead = smoothstep(this.length, this.length + T * 0.5, s) * 3
         this.fade[k] = Math.max(side, back, ahead) * 0.03
       }
     }
@@ -153,9 +147,8 @@ export class GlowTrail {
 
     // 양옆 곡선
     this.step = T / 8
-    const bins = Math.ceil((this.length + T * 0.45) / this.step)
+    const bins = Math.ceil(this.length / this.step) + 1
     this.strandEnergy = new Float32Array(bins)
-    this.strandEnergyB = new Float32Array(bins)
     this.strandTex = new CanvasTexture(bins, PROFILE_H)
     // 곡선은 벽에 막히지 않고 블록 위로 그대로 지나간다
     for (const side of [1, -1] as const) {
@@ -235,80 +228,45 @@ export class GlowTrail {
   /** 흐름(관성) → 번짐 → 사라짐. 벽 칸으로는 빛이 들어가지 않는다. */
   private stepField(dt: number) {
     const { nx, ny, solid } = this
-    // 1) 관성: 앞으로 흐르다 벽에 막히면 튕겨 나와 뒤로 흐른다
+    // 1) 관성: 앞으로 흐르다 도착 칸 한가운데에서 멈춘다
     const move = (this.flow * dt) / this.h
     if (move > 0.002) {
       const subs = Math.ceil(move / 0.45)
       const f = move / subs
       for (let n = 0; n < subs; n++) {
-        ;[this.energy, this.energyB] = this.advect(this.energy, this.energyB, f)
-        ;[this.heat, this.heatB] = this.advect(this.heat, this.heatB, f)
+        this.energy = this.advect(this.energy, f)
+        this.heat = this.advect(this.heat, f)
       }
     }
     // 2) 천천히 번짐
     this.energy = this.diffuse(this.energy, 0.1 * dt * 0.016)
-    this.energyB = this.diffuse(this.energyB, 0.1 * dt * 0.016)
     // 3) 사라짐
     const eDecay = 1 / 420
     const hDecay = 1 / 150
     for (let k = 0; k < nx * ny; k++) {
       if (solid[k]) continue
-      const ek = Math.exp(-dt * (eDecay + this.fade[k]))
-      const hk = Math.exp(-dt * (hDecay + this.fade[k]))
-      this.energy[k] *= ek
-      this.energyB[k] *= ek
-      this.heat[k] *= hk
-      this.heatB[k] *= hk
+      this.energy[k] *= Math.exp(-dt * (eDecay + this.fade[k]))
+      this.heat[k] *= Math.exp(-dt * (hDecay + this.fade[k]))
     }
   }
 
-  /**
-   * 앞(+i)으로 흐르는 빛과 뒤(-i)로 흐르는 빛을 한 칸씩 옮긴다.
-   * 앞이 벽이면 대부분 튕겨 뒤로 흐르는 빛이 되고, 나머지는 옆으로 퍼진다. 뒤로 흐르는 빛은 조금 느리다.
-   */
-  private advect(fwd: Float32Array, back: Float32Array, f: number): [Float32Array, Float32Array] {
+  /** 빛을 앞(+i)으로 옮긴다. 다음 칸이 도착 지점을 넘거나 벽이면 그 자리에 머문다. */
+  private advect(src: Float32Array, f: number): Float32Array {
     const { nx, ny, solid } = this
-    const BOUNCE = 0.75
-    const outF = fwd.slice()
-    const outB = back.slice()
-    const fb = f * 0.7
+    const out = src.slice()
+    // 중심이 도착 지점(s = length)을 넘는 첫 칸
+    const stopI = Math.floor((this.length - this.s0) / this.h + 0.5)
     for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) {
+      for (let i = 0; i + 1 < Math.min(nx, stopI + 1); i++) {
         const k = j * nx + i
-        if (solid[k]) continue
-        const v = fwd[k]
-        if (v > 1e-4) {
-          const m = v * f
-          if (i + 1 < nx && !solid[k + 1]) {
-            outF[k] -= m
-            outF[k + 1] += m
-          } else {
-            // 벽에 부딪힘: 튕겨 나오고, 남은 일부는 열린 옆쪽으로
-            outF[k] -= m
-            outB[k] += m * BOUNCE
-            const rest = m * (1 - BOUNCE)
-            const up = j + 1 < ny && !solid[k + nx]
-            const down = j - 1 >= 0 && !solid[k - nx]
-            const sides = (up ? 1 : 0) + (down ? 1 : 0)
-            if (sides === 0) outB[k] += rest
-            if (up) outF[k + nx] += rest / sides
-            if (down) outF[k - nx] += rest / sides
-          }
-        }
-        const w = back[k]
-        if (w > 1e-4) {
-          const m = w * fb
-          if (i - 1 >= 0 && !solid[k - 1]) {
-            outB[k] -= m
-            outB[k - 1] += m
-          } else {
-            outB[k] -= m
-            outF[k] += m * BOUNCE
-          }
-        }
+        const v = src[k]
+        if (v < 1e-4 || solid[k] || solid[k + 1]) continue
+        const m = v * f
+        out[k] -= m
+        out[k + 1] += m
       }
     }
-    return [outF, outB]
+    return out
   }
 
   private diffuse(src: Float32Array, rate: number): Float32Array {
@@ -336,14 +294,14 @@ export class GlowTrail {
     const data = this.field.image.data
     let lit = 0
     for (let k = 0; k < nx * ny; k++) {
-      const e = this.energy[k] + this.energyB[k]
+      const e = this.energy[k]
       const o = k * 4
       if (e < 0.01) {
         data[o + 3] = 0
         continue
       }
       lit = 1
-      const hh = Math.min(e, this.heat[k] + this.heatB[k])
+      const hh = Math.min(e, this.heat[k])
       const fresh = hh / e
       const tint = mixColor(GLOW.secondary, GLOW.color, fresh)
       const white = Math.min(1, hh * hh * 0.55)
@@ -362,44 +320,35 @@ export class GlowTrail {
   // ------------------------------------------------------------ 양옆 곡선
 
   private stepStrands(dt: number) {
-    // 가운데 빛과 같이: 앞으로 흐르다 도착 지점 끝에서 튕겨 뒤로 흐른다
+    // 가운데 빛과 같이: 앞으로 흐르다 도착 지점에서 멈춘다
     const move = (this.flow * dt) / this.step
     if (!this.moving && move > 0.002) {
       const subs = Math.ceil(move / 0.45)
       const f = move / subs
       for (let n = 0; n < subs; n++) {
         const e = this.strandEnergy
-        const eb = this.strandEnergyB
-        const outF = e.slice()
-        const outB = eb.slice()
-        const last = e.length - 1
-        for (let i = 0; i <= last; i++) {
+        const out = e.slice()
+        for (let i = 0; i + 1 < e.length; i++) {
           const m = e[i] * f
-          outF[i] -= m
-          if (i < last) outF[i + 1] += m
-          else outB[i] += m * 0.75
-          const mb = eb[i] * f * 0.7
-          outB[i] -= mb
-          if (i > 0) outB[i - 1] += mb
-          else outF[i] += mb * 0.75
+          out[i] -= m
+          out[i + 1] += m
         }
-        this.strandEnergy = outF
-        this.strandEnergyB = outB
+        for (let i = 0; i < out.length; i++) out[i] = Math.min(1, out[i])
+        this.strandEnergy = out
       }
     }
     const decay = Math.exp(-dt / 420)
-    for (const e of [this.strandEnergy, this.strandEnergyB]) {
-      for (let i = 0; i < e.length; i++) {
-        e[i] *= decay
-        if (e[i] < 0.006) e[i] = 0
-      }
+    const e = this.strandEnergy
+    for (let i = 0; i < e.length; i++) {
+      e[i] *= decay
+      if (e[i] < 0.006) e[i] = 0
     }
   }
 
   /** @return 빛이 남아 있으면 1 */
   private drawStrands(): number {
     const T = this.tile
-    const e = this.strandEnergy.map((v, i) => Math.min(1, v + this.strandEnergyB[i]))
+    const e = this.strandEnergy
     const data = this.strandTex.image.data
     const W = e.length
     let lit = 0
@@ -412,7 +361,7 @@ export class GlowTrail {
       const b = tint & 0xff
       // 도착 지점 앞(벽 쪽)에서는 가운데 빛처럼 미리 사그라든다
       const sAt = i * this.step
-      const endFade = smoothstep(this.length + T * 0.1, this.length - T * 1.1, sAt)
+      const endFade = smoothstep(this.length + T * 0.05, this.length - T * 0.6, sAt)
       const amp = Math.min(1, k * 0.6 * GLOW.intensity) * endFade
       for (let y = 0; y < PROFILE_H; y++) {
         const d = Math.abs((y + 0.5) / PROFILE_H - 0.5) * 2
@@ -434,7 +383,6 @@ export class GlowTrail {
     const T = this.tile
     const { nx, ny, h, solid } = this
     const R = Math.ceil((T * 0.75) / h)
-    const RA = Math.ceil((T * 1.4) / h)
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i
@@ -453,15 +401,10 @@ export class GlowTrail {
           }
         }
         // 움직이던 방향 앞쪽의 벽은 훨씬 멀리서부터 옅어지게 한다(벽에서 끊겨 보이지 않게)
-        let ahead = Infinity
-        for (let di = 1; di <= RA; di++) {
-          if (i + di >= nx) break
-          if (solid[k + di]) {
-            ahead = (di - 0.5) * h
-            break
-          }
-        }
-        this.wallFade[k] = smoothstep(T * 0.05, T * 0.6, best) * smoothstep(T * 0.05, T * 1.3, ahead)
+        // 도착 칸 한가운데에서 둥글게 끝난다
+        const s = this.s0 + (i + 0.5) * h
+        const tip = smoothstep(this.length + T * 0.2, this.length - T * 0.2, s)
+        this.wallFade[k] = smoothstep(T * 0.05, T * 0.6, best) * tip
       }
     }
   }
