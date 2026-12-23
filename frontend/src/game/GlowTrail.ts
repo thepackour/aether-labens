@@ -367,7 +367,8 @@ export class GlowTrail {
           if (k <= 0.004) continue
           const sAt = i * this.step
           // 지우개(tail)가 지나간 곳은 사라지고, 바로 앞은 부드럽게 옅어진다
-          const erase = smoothstep(this.strandTail, this.strandTail + T * 0.8, sAt)
+          // 움직이는 동안엔 tail 이 -Infinity 라 smoothstep 이 NaN 이 되므로 따로 다룬다
+          const erase = this.moving ? 1 : smoothstep(this.strandTail, this.strandTail + T * 0.8, sAt)
           if (erase <= 0) continue
           // 도착 지점 앞(벽 쪽)에서는 가운데 빛처럼 미리 사그라든다
           const endFade = smoothstep(this.length + T * 0.05, this.length - T * 0.6, sAt)
