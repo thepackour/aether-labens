@@ -15,7 +15,8 @@ import (
 	"github.com/thepackour/aether-labens/backend/internal/world"
 )
 
-// 테이블은 Spring 버전(Flyway V1)과 같다. 이미 있으면 건드리지 않는다.
+// world_chunk·player·crystal 은 Spring 버전(Flyway V1)과 같다. 이미 있으면 건드리지 않는다.
+// 나중에 더한 열은 addedColumns 로 붙인다.
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS world_chunk (
 		cx         INT          NOT NULL,
@@ -44,6 +45,20 @@ var schema = []string{
 		y INT NOT NULL,
 		PRIMARY KEY (x, y)
 	)`,
+	// 구글 로그인으로 받은 토큰. 기기마다 하나씩이고, seq 가 작을수록 오래됐다.
+	`CREATE TABLE IF NOT EXISTS player_session (
+		token_hash CHAR(64) NOT NULL,
+		player_id  CHAR(36) NOT NULL,
+		seq        INT      NOT NULL,
+		PRIMARY KEY (token_hash),
+		KEY ix_player_session_player (player_id)
+	)`,
+}
+
+var addedColumns = []struct{ table, column, ddl string }{
+	{"player", "google_sub", `ALTER TABLE player
+		ADD COLUMN google_sub VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL,
+		ADD CONSTRAINT uk_player_google_sub UNIQUE (google_sub)`},
 }
 
 type Store struct{ db *sql.DB }
@@ -74,6 +89,19 @@ func (s *Store) Migrate(ctx context.Context) error {
 			return fmt.Errorf("테이블을 만들지 못했습니다: %w", err)
 		}
 	}
+	for _, c := range addedColumns {
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.columns
+			WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`, c.table, c.column).Scan(&n); err != nil {
+			return fmt.Errorf("테이블 구조를 확인하지 못했습니다: %w", err)
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, c.ddl); err != nil {
+			return fmt.Errorf("%s.%s 열을 더하지 못했습니다: %w", c.table, c.column, err)
+		}
+	}
 	return nil
 }
 
@@ -87,6 +115,8 @@ type PlayerRow struct {
 	ColorIndex, X, Y    int
 	Crystals, Used      int
 	Date                *time.Time
+	GoogleSub           string
+	Sessions            []string // nil 이면 로그인 토큰은 바뀌지 않았다
 }
 
 func PlayerRowOf(p *player.Player) PlayerRow {
@@ -97,7 +127,7 @@ func PlayerRowOf(p *player.Player) PlayerRow {
 		date = &d
 	}
 	return PlayerRow{ID: p.ID, TokenHash: p.TokenHash, Name: p.Name, ColorIndex: p.ColorIndex,
-		X: pos.X, Y: pos.Y, Crystals: p.Crystals, Used: p.ColorMovesUsed, Date: date}
+		X: pos.X, Y: pos.Y, Crystals: p.Crystals, Used: p.ColorMovesUsed, Date: date, GoogleSub: p.GoogleSub}
 }
 
 func (s *Store) LoadChunks(ctx context.Context) ([]ChunkRow, error) {
@@ -117,9 +147,30 @@ func (s *Store) LoadChunks(ctx context.Context) ([]ChunkRow, error) {
 	return out, rows.Err()
 }
 
+func (s *Store) loadSessions(ctx context.Context) (map[string][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT player_id, token_hash FROM player_session ORDER BY player_id, seq`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var id, hash string
+		if err := rows.Scan(&id, &hash); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], hash)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) LoadPlayers(ctx context.Context) ([]*player.Player, error) {
+	sessions, err := s.loadSessions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, token_hash, name, color_index, x, y, crystals,
-		color_moves_used, color_moves_date FROM player`)
+		color_moves_used, color_moves_date, google_sub FROM player`)
 	if err != nil {
 		return nil, err
 	}
@@ -128,15 +179,18 @@ func (s *Store) LoadPlayers(ctx context.Context) ([]*player.Player, error) {
 	for rows.Next() {
 		var r PlayerRow
 		var date sql.NullTime
-		if err := rows.Scan(&r.ID, &r.TokenHash, &r.Name, &r.ColorIndex, &r.X, &r.Y, &r.Crystals, &r.Used, &date); err != nil {
+		var googleSub sql.NullString
+		if err := rows.Scan(&r.ID, &r.TokenHash, &r.Name, &r.ColorIndex, &r.X, &r.Y, &r.Crystals, &r.Used, &date, &googleSub); err != nil {
 			return nil, err
 		}
 		if date.Valid {
 			d := date.Time
 			r.Date = &d
 		}
-		out = append(out, player.Restore(r.ID, r.TokenHash, r.Name, r.ColorIndex,
-			world.Point{X: r.X, Y: r.Y}, r.Crystals, r.Used, r.Date))
+		p := player.Restore(r.ID, r.TokenHash, r.Name, r.ColorIndex,
+			world.Point{X: r.X, Y: r.Y}, r.Crystals, r.Used, r.Date)
+		p.RestoreAccount(googleSub.String, sessions[r.ID])
+		out = append(out, p)
 	}
 	return out, rows.Err()
 }
@@ -179,14 +233,28 @@ func (s *Store) Save(ctx context.Context, chunks []ChunkRow, players []PlayerRow
 		if p.Date != nil {
 			date = p.Date.Format(time.DateOnly)
 		}
+		googleSub := sql.NullString{String: p.GoogleSub, Valid: p.GoogleSub != ""}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO player (id, token_hash, name, color_index, x, y, crystals,
-				color_moves_used, color_moves_date, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
-			ON DUPLICATE KEY UPDATE x = VALUES(x), y = VALUES(y), crystals = VALUES(crystals),
+				color_moves_used, color_moves_date, google_sub, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
+			ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash), google_sub = VALUES(google_sub),
+				x = VALUES(x), y = VALUES(y), crystals = VALUES(crystals),
 				color_moves_used = VALUES(color_moves_used), color_moves_date = VALUES(color_moves_date),
 				updated_at = VALUES(updated_at)`,
-			p.ID, p.TokenHash, p.Name, p.ColorIndex, p.X, p.Y, p.Crystals, p.Used, date); err != nil {
+			p.ID, p.TokenHash, p.Name, p.ColorIndex, p.X, p.Y, p.Crystals, p.Used, date, googleSub); err != nil {
 			return err
+		}
+		if p.Sessions == nil {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM player_session WHERE player_id = ?`, p.ID); err != nil {
+			return err
+		}
+		for i, hash := range p.Sessions {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO player_session (token_hash, player_id, seq) VALUES (?, ?, ?)`,
+				hash, p.ID, i); err != nil {
+				return err
+			}
 		}
 	}
 	if crystals != nil {

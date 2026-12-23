@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata" // 컨테이너에 tzdata 가 없어도 Asia/Seoul 을 쓸 수 있게
+
+	"github.com/thepackour/aether-labens/backend/internal/auth"
 )
 
 type Config struct {
@@ -25,6 +27,10 @@ type Config struct {
 	DBURL      string
 	DBUsername string
 	DBPassword string
+
+	// GoogleClientID 가 비어 있으면 구글 로그인을 끄고 게스트로만 플레이한다.
+	GoogleClientID string
+	GoogleCertsURL string // 테스트에서만 바꾼다
 }
 
 func Load() Config {
@@ -46,6 +52,8 @@ func Load() Config {
 		DBURL:            os.Getenv("DB_URL"),
 		DBUsername:       os.Getenv("DB_USERNAME"),
 		DBPassword:       os.Getenv("DB_PASSWORD"),
+		GoogleClientID:   strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
+		GoogleCertsURL:   auth.GoogleCertsURL,
 	}
 }
 

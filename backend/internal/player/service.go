@@ -28,7 +28,7 @@ type Response struct {
 	Score      int    `json:"score"`
 }
 
-// MyResponse 는 본인에게만 주는 정보다. Token 은 처음 만들 때만 채운다.
+// MyResponse 는 본인에게만 주는 정보다. Token 은 새로 발급할 때만 채운다.
 type MyResponse struct {
 	ID             string  `json:"id"`
 	Name           string  `json:"name"`
@@ -38,6 +38,7 @@ type MyResponse struct {
 	Score          int     `json:"score"`
 	Crystals       int     `json:"crystals"`
 	ColorMovesLeft int     `json:"colorMovesLeft"`
+	GoogleLinked   bool    `json:"googleLinked"`
 	Token          *string `json:"token"`
 }
 
@@ -87,6 +88,56 @@ func (s *Service) Authenticate(token string) (*Player, error) {
 	return p, nil
 }
 
+// LinkGoogle 은 지금 플레이어(게스트)에 구글 계정을 연결한다. 진행도와 토큰은 그대로다.
+func (s *Service) LinkGoogle(p *Player, sub string) (MyResponse, error) {
+	var out MyResponse
+	err := s.Queue.Run(func() error {
+		if owner, ok := s.Players.ByGoogleSub(sub); ok && owner != p {
+			return apperr.New(apperr.GoogleAccountInUse)
+		}
+		if p.GoogleSub != "" && p.GoogleSub != sub {
+			return apperr.New(apperr.AlreadyLinked)
+		}
+		if p.GoogleSub == "" {
+			s.Players.LinkGoogle(p, sub)
+		}
+		out = s.ToMyResponse(p, nil)
+		return nil
+	})
+	return out, err
+}
+
+// LoginGoogle 은 구글 계정에 연결된 플레이어로 로그인해 새 토큰을 준다.
+// 연결된 플레이어가 없으면 newName 으로 새로 만들고, newName 도 없으면 GOOGLE_ACCOUNT_NOT_FOUND 다.
+func (s *Service) LoginGoogle(sub, newName string) (MyResponse, error) {
+	token := NewToken()
+	var out MyResponse
+	err := s.Queue.Run(func() error {
+		p, ok := s.Players.ByGoogleSub(sub)
+		switch {
+		case ok:
+			s.Players.AddSession(p, HashToken(token))
+		case newName == "":
+			return apperr.New(apperr.GoogleAccountNotFound)
+		default:
+			p = New(NewID(), HashToken(token), newName, rand.IntN(playerColors), s.randomSpawn())
+			p.GoogleSub = sub
+			s.Players.Save(p)
+		}
+		out = s.ToMyResponse(p, &token)
+		return nil
+	})
+	return out, err
+}
+
+// Logout 은 이 기기의 토큰만 못 쓰게 한다. 다른 기기는 그대로다.
+func (s *Service) Logout(p *Player, token string) error {
+	return s.Queue.Run(func() error {
+		s.Players.RevokeToken(p, HashToken(token))
+		return nil
+	})
+}
+
 func (s *Service) Me(p *Player) (MyResponse, error) {
 	var out MyResponse
 	err := s.Queue.Run(func() error {
@@ -126,7 +177,8 @@ func (s *Service) Disconnect(p *Player) {
 func (s *Service) ToMyResponse(p *Player, token *string) MyResponse {
 	pos := p.Position()
 	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(),
-		Crystals: p.Crystals, ColorMovesLeft: p.ColorMovesLeft(s.Today(), s.DailyMoves), Token: token}
+		Crystals: p.Crystals, ColorMovesLeft: p.ColorMovesLeft(s.Today(), s.DailyMoves),
+		GoogleLinked: p.GoogleSub != "", Token: token}
 }
 
 func (s *Service) isFree(pt world.Point) bool {

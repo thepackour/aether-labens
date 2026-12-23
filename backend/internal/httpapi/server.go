@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
+	"github.com/thepackour/aether-labens/backend/internal/auth"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
 	"github.com/thepackour/aether-labens/backend/internal/movement"
 	"github.com/thepackour/aether-labens/backend/internal/player"
@@ -34,6 +35,9 @@ type Server struct {
 	ViewRadius     int
 	DailyMoves     int
 	AllowedOrigins []string
+
+	GoogleClientID string
+	Google         *auth.GoogleVerifier // nil 이면 구글 로그인을 쓰지 않는다
 }
 
 func (s *Server) Handler() http.Handler {
@@ -45,6 +49,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/world/chunks/{cx}/{cy}", s.chunk)
 	mux.HandleFunc("POST /api/players", s.createPlayer)
 	mux.HandleFunc("GET /api/players/me", s.authed(s.me))
+	mux.HandleFunc("GET /api/auth/config", s.authConfig)
+	mux.HandleFunc("POST /api/auth/google/login", s.googleLogin)
+	mux.HandleFunc("POST /api/auth/google/link", s.authed(s.googleLink))
+	mux.HandleFunc("POST /api/auth/logout", s.authed(s.logout))
 	mux.HandleFunc("POST /api/moves/player", s.authed(s.movePlayer))
 	mux.HandleFunc("POST /api/moves/block", s.authed(s.moveBlock))
 	mux.HandleFunc("GET /api/stream", s.stream)
@@ -248,15 +256,18 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// bearerToken 은 Authorization 헤더의 토큰이다. 없으면 빈 문자열이다.
+func bearerToken(r *http.Request) string {
+	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !found {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
 func (s *Server) authed(next func(http.ResponseWriter, *http.Request, *player.Player)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		header := r.Header.Get("Authorization")
-		token, found := strings.CutPrefix(header, "Bearer ")
-		if !found {
-			writeError(w, apperr.New(apperr.Unauthorized))
-			return
-		}
-		p, err := s.PlayerSvc.Authenticate(strings.TrimSpace(token))
+		p, err := s.PlayerSvc.Authenticate(bearerToken(r))
 		if err != nil {
 			writeError(w, err)
 			return

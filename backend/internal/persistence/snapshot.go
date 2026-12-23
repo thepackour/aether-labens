@@ -80,7 +80,11 @@ func (s *Snapshotter) capture() snapshot {
 	}
 	for _, p := range s.Players.All() {
 		if p.TakeDirty() {
-			snap.players = append(snap.players, PlayerRowOf(p))
+			row := PlayerRowOf(p)
+			if p.TakeSessionsDirty() {
+				row.Sessions = append([]string{}, p.Sessions()...)
+			}
+			snap.players = append(snap.players, row)
 		}
 	}
 	if s.Crystals.TakeDirty() {
@@ -96,6 +100,9 @@ func (s *Snapshotter) restoreDirty(snap snapshot) {
 	for _, r := range snap.players {
 		if p, ok := s.Players.ByID(r.ID); ok {
 			p.MarkDirty()
+			if r.Sessions != nil {
+				p.MarkSessionsDirty()
+			}
 		}
 	}
 	if snap.crystals != nil {

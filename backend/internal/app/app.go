@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/thepackour/aether-labens/backend/internal/auth"
 	"github.com/thepackour/aether-labens/backend/internal/config"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
 	"github.com/thepackour/aether-labens/backend/internal/httpapi"
@@ -133,6 +134,12 @@ func (a *App) Handler() http.Handler {
 	s := &httpapi.Server{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Movement: a.Movement, Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: a.Config.ViewRadius,
 		DailyMoves: a.Config.DailyColorMoves, AllowedOrigins: a.Config.AllowedOrigins}
+	if a.Config.GoogleClientID != "" {
+		s.GoogleClientID = a.Config.GoogleClientID
+		s.Google = auth.NewGoogleVerifier(a.Config.GoogleClientID, a.Config.GoogleCertsURL)
+	} else {
+		slog.Warn("GOOGLE_CLIENT_ID 가 없어 구글 로그인을 끕니다. 게스트로만 플레이할 수 있습니다.")
+	}
 	return s.Handler()
 }
 

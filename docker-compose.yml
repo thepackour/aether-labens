@@ -15,6 +15,8 @@ services:
       DB_URL: ${DB_URL:-}
       DB_USERNAME: ${DB_USERNAME:-}
       DB_PASSWORD: ${DB_PASSWORD:-}
+      # 구글 로그인용 OAuth 클라이언트 ID(공개 값). 비워 두면 게스트로만 플레이한다.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       # Go 런타임이 이 값 근처에서 메모리를 돌려주려 한다. 평소 사용량은 수십 MB.
       GOMEMLIMIT: ${BACKEND_GOMEMLIMIT:-96MiB}
     mem_limit: ${BACKEND_MEM_LIMIT:-128m}

@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import type { MyPlayer } from '../api/types'
+import { dismissedStore, shouldOfferSave } from '../auth/savePrompt'
 import { GameController, type HudState } from '../game/GameController'
 import GameHud from './GameHud.vue'
+import SaveCard, { type SaveReason } from './SaveCard.vue'
 
-const props = defineProps<{ token: string }>()
-const emit = defineEmits<{ sessionLost: []; leave: [] }>()
+const props = defineProps<{ token: string; googleClientId: string }>()
+const emit = defineEmits<{ sessionLost: []; leave: []; switched: [me: MyPlayer] }>()
 
 const host = ref<HTMLElement | null>(null)
 const hud = shallowRef<HudState>({
@@ -17,6 +20,29 @@ const hud = shallowRef<HudState>({
 })
 const failed = ref<string | null>(null)
 let controller: GameController | null = null
+
+const saveCard = ref<SaveReason | null>(null)
+
+watch([() => hud.value.me, () => props.googleClientId], ([me, clientId]) => {
+  if (me && clientId && !saveCard.value && shouldOfferSave(me, dismissedStore.get())) saveCard.value = 'offer'
+})
+
+function closeSaveCard() {
+  if (saveCard.value === 'offer' && hud.value.me) dismissedStore.set(hud.value.me.id)
+  saveCard.value = null
+}
+
+function linked() {
+  saveCard.value = null
+  controller?.markGoogleLinked()
+}
+
+function requestLeave() {
+  const me = hud.value.me
+  // 잃을 점수가 없거나 저장된 계정이면 묻지 않고 나간다
+  if (!me || me.googleLinked || me.score === 0) emit('leave')
+  else saveCard.value = 'leave'
+}
 
 onMounted(async () => {
   controller = new GameController(
@@ -37,7 +63,16 @@ onBeforeUnmount(() => controller?.stop())
 <template>
   <div class="game">
     <div ref="host" class="canvas-host" />
-    <GameHud :state="hud" @leave="emit('leave')" />
+    <GameHud :state="hud" :can-save="googleClientId !== ''" @leave="requestLeave" @save="saveCard = 'save'" />
+    <SaveCard
+      v-if="saveCard"
+      :reason="saveCard"
+      :client-id="googleClientId"
+      @linked="linked"
+      @switched="(me) => emit('switched', me)"
+      @close="closeSaveCard"
+      @leave="emit('leave')"
+    />
     <div v-if="failed" class="failed">{{ failed }}</div>
   </div>
 </template>
