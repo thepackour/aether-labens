@@ -56,7 +56,10 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 		p.MoveTo(r.End)
 		s.Players.Reindex(p, &from)
 
-		changed := s.applyHit(r.Hit)
+		changed := []CellChange{}
+		if r.Moved() {
+			changed = s.applyHit(r.Hit)
+		}
 
 		points := append([]world.Point{from, r.End}, collected...)
 		e := s.Broadcaster.Publish(realtime.PlayerMoved, struct {
@@ -96,8 +99,7 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 		}
 
 		r := SlideBlock(s.board(), block, d, cell.Value())
-		hitsCracked := r.Hit != nil && s.World.InBounds(*r.Hit) && s.World.TypeAt(*r.Hit) == world.Cracked
-		if !r.Moved() && !hitsCracked {
+		if !r.Moved() {
 			// 꼼짝도 안 하면 횟수를 쓰지 않는다
 			out = MoveResponse{From: block, To: block, Collected: []world.Point{}, ChangedCells: []CellChange{},
 				Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: s.Broadcaster.LastEventID()}
@@ -112,19 +114,15 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 			return nil
 		}
 
-		changed := []CellChange{}
-		eventID := s.Broadcaster.LastEventID()
-		if r.Moved() {
-			s.World.Set(block, world.EmptyCell)
-			s.World.Set(r.End, cell)
-			changed = append(changed, s.change(block), s.change(r.End))
-			eventID = s.Broadcaster.Publish(realtime.BlockMoved, struct {
-				By   string      `json:"by"`
-				From world.Point `json:"from"`
-				To   world.Point `json:"to"`
-				Cell int         `json:"cell"`
-			}{p.ID, block, r.End, int(cell)}, block, r.End).ID
-		}
+		s.World.Set(block, world.EmptyCell)
+		s.World.Set(r.End, cell)
+		changed := []CellChange{s.change(block), s.change(r.End)}
+		eventID := s.Broadcaster.Publish(realtime.BlockMoved, struct {
+			By   string      `json:"by"`
+			From world.Point `json:"from"`
+			To   world.Point `json:"to"`
+			Cell int         `json:"cell"`
+		}{p.ID, block, r.End, int(cell)}, block, r.End).ID
 		changed = append(changed, s.applyHit(r.Hit)...)
 
 		out = MoveResponse{From: block, To: r.End, Collected: []world.Point{}, ChangedCells: changed,
@@ -135,6 +133,7 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 }
 
 // applyHit: 금 간 블록에 부딪히면 내구도가 1 줄고, 0이 되면 부서져 빈칸이 된다.
+// 이미 붙어 있어 한 칸도 움직이지 못했다면 부딪힌 것이 아니므로 부르지 않는다.
 func (s *Service) applyHit(hit *world.Point) []CellChange {
 	if hit == nil || !s.World.InBounds(*hit) {
 		return []CellChange{}
