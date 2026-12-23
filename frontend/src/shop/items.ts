@@ -59,7 +59,7 @@ export const ITEMS: readonly ItemInfo[] = [
     category: 'expansion',
     name: '암흑 에너지',
     color: '#a78bff',
-    description: '모두가 함께 모은다. 다 모이면 한 번에 쓰이면서 맵에 새 구역이 열린다. 한 사람이 한 번만 살 수 있고, 맵이 넓어지면 다시 살 수 있다.',
+    description: '플레이어들이 각각 최대 1회 구매할 수 있다. 일정 개수가 모이면 맵이 확장되고, 구매 횟수는 초기화된다.',
   },
 ]
 
