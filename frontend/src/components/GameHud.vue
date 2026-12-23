@@ -27,33 +27,40 @@ const connectionLabel = computed(
 <template>
   <div class="hud">
     <div class="top">
-      <div v-if="state.me" class="chip" title="다음 원소까지 점수">
+      <div v-if="state.me" class="item atom" title="다음 원소까지">
         <b>{{ atom.symbol }}</b>
-        <span>{{ atom.name }}</span>
-        <span class="progress"><span :style="{ width: `${progress}%` }" /></span>
-        <span class="muted">{{ score }}<template v-if="atom.next !== null"> / {{ atom.next }}</template></span>
+        <span
+          class="progress"
+          role="progressbar"
+          aria-label="다음 원소까지"
+          :aria-valuenow="Math.round(progress)"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <span :style="{ width: `${progress}%` }" />
+        </span>
       </div>
-      <div class="chip">
-        <span class="diamond" />
+      <div class="item crystals" title="에테르 결정">
+        <span class="diamond" role="img" aria-label="에테르 결정" />
         <b>{{ state.me?.crystals ?? 0 }}</b>
       </div>
-      <div class="chip" title="오늘 남은 색상 블록 이동 횟수">
-        <span class="block" />
+      <div class="item" title="오늘 남은 색상 블록 이동 횟수">
+        <span class="block">블록 이동</span>
         <b>{{ state.me?.colorMovesLeft ?? '-' }}</b>
         <span class="muted">/ {{ state.world?.dailyColorMoves ?? '-' }}</span>
       </div>
-      <div class="chip muted">주변 {{ state.nearbyPlayers }}명</div>
-      <div class="chip muted" :class="state.connection">● {{ connectionLabel }}</div>
+      <div class="item muted">주변 {{ state.nearbyPlayers }}명</div>
+      <div class="item connection" :class="state.connection">{{ connectionLabel }}</div>
       <div class="actions">
-        <button v-if="canSave && state.me && !state.me.googleLinked" class="chip save" @click="$emit('save')">
+        <button v-if="canSave && state.me && !state.me.googleLinked" class="save" @click="$emit('save')">
           진행도 저장
         </button>
-        <button class="chip" @click="$emit('leave')">나가기</button>
+        <button @click="$emit('leave')">나가기</button>
       </div>
     </div>
     <div class="bottom">
       <span v-if="state.me" class="muted">({{ state.me.x }}, {{ state.me.y }})</span>
-      <span v-if="state.selectedBlock" class="hint">색상 블록 선택됨: 방향을 누르면 블록이 미끄러져요 · Esc 로 취소</span>
+      <span v-if="state.selectedBlock">색상 블록 선택됨: 방향을 누르면 블록이 미끄러져요 · Esc 로 취소</span>
     </div>
     <transition name="fade">
       <div v-if="state.message" class="toast">{{ state.message }}</div>
@@ -65,43 +72,84 @@ const connectionLabel = computed(
 .hud {
   position: absolute;
   inset: 0;
+  isolation: isolate;
   pointer-events: none;
   padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: var(--float-shadow);
+}
+/* 가장자리에 뜬 작은 글자가 블록에 묻히지 않게 화면 둘레만 살짝 어둡게 한다 */
+.hud::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse farthest-corner, transparent 55%, rgba(3, 1, 8, 0.6));
 }
 .top,
 .bottom {
   display: flex;
-  gap: 8px;
+  gap: 4px 18px;
   flex-wrap: wrap;
   align-items: center;
 }
-.chip {
+.item {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel);
-  font-size: 13px;
-  color: var(--text);
-  backdrop-filter: blur(4px);
+}
+.atom,
+.crystals,
+.connection {
+  align-items: center;
+}
+.atom,
+.crystals {
+  gap: 8px;
+}
+.progress {
+  width: 80px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg);
+}
+.progress > span {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transition: width 0.3s;
 }
 .actions {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   margin-left: auto;
   pointer-events: auto;
 }
+button {
+  /* 글자만 보이지만 손가락으로 누를 자리는 남긴다 */
+  padding: 10px 8px;
+  border: none;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  text-shadow: inherit;
+}
+button:hover,
+button:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .save {
-  border-color: var(--neon);
   color: var(--neon);
 }
 .muted {
-  color: var(--muted);
+  color: var(--float-muted);
 }
 .open {
   color: #6bff8f;
@@ -113,49 +161,56 @@ const connectionLabel = computed(
 .closed {
   color: #ff6b9a;
 }
-.progress {
-  width: 56px;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  overflow: hidden;
-}
-.progress > span {
-  display: block;
-  height: 100%;
-  background: #7ff3ff;
-  transition: width 0.3s;
-}
 .diamond {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   background: #c7a6ff;
   transform: rotate(45deg);
   box-shadow: 0 0 8px #c7a6ff;
 }
-.block {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: #ff4fd8;
-  box-shadow: 0 0 8px #ff4fd8;
+.connection::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg);
 }
-.hint {
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.1);
-  font-size: 13px;
+.block {
+  animation: rainbow 14s linear infinite;
+}
+/* 어느 색에서도 어두운 배경 위에서 읽히게 밝은 색만 돈다 */
+@keyframes rainbow {
+  0%,
+  100% {
+    color: #ff8a8a;
+  }
+  16% {
+    color: #ffc46b;
+  }
+  32% {
+    color: #f4f07a;
+  }
+  48% {
+    color: #7dff9b;
+  }
+  64% {
+    color: #6fe3ff;
+  }
+  80% {
+    color: #a99bff;
+  }
+  90% {
+    color: #ff8fe6;
+  }
 }
 .toast {
   position: absolute;
   left: 50%;
   bottom: 64px;
   transform: translateX(-50%);
-  padding: 8px 14px;
-  border-radius: 8px;
-  background: rgba(10, 4, 24, 0.88);
-  border: 1px solid var(--line);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
 }
 .fade-enter-active,

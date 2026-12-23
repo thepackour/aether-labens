@@ -7,7 +7,7 @@ import GoogleButton from './GoogleButton.vue'
 /** offer: 헬륨이 되어 먼저 권함 · save: 직접 누름 · leave: 저장하지 않고 나가려 함 */
 export type SaveReason = 'offer' | 'save' | 'leave'
 
-const props = defineProps<{ reason: SaveReason; clientId: string }>()
+const props = defineProps<{ reason: SaveReason; clientId: string; atomSymbol: string }>()
 const emit = defineEmits<{ linked: []; switched: [me: MyPlayer]; close: []; leave: [] }>()
 
 const busy = ref(false)
@@ -17,7 +17,7 @@ const conflict = ref<string | null>(null)
 
 const title = computed(() => {
   if (conflict.value) return '이미 저장된 진행도가 있어요'
-  return { offer: '헬륨이 됐어요!', save: '진행도 저장하기', leave: '저장하지 않고 나갈까요?' }[props.reason]
+  return { offer: `${props.atomSymbol} 달성`, save: '진행도 저장하기', leave: '저장하지 않고 나갈까요?' }[props.reason]
 })
 
 async function run(action: () => Promise<void>) {
@@ -69,8 +69,8 @@ function loadSaved() {
     </template>
     <template v-else>
       <p v-if="reason === 'leave'">게스트 진행도는 나가면 다시 불러올 수 없어요.</p>
-      <p v-else>구글로 로그인하면 점수와 원소가 저장되고, 다른 기기에서도 이어 할 수 있어요.</p>
-      <GoogleButton v-if="clientId" :client-id="clientId" @credential="link" />
+      <p v-else>진행도를 저장하려면 구글로 로그인하세요.</p>
+      <GoogleButton v-if="clientId" small :client-id="clientId" @credential="link" />
       <div class="row">
         <button v-if="reason === 'leave'" class="danger" :disabled="busy" @click="emit('leave')">그냥 나가기</button>
         <button :disabled="busy" @click="emit('close')">{{ reason === 'leave' ? '계속 플레이' : '나중에' }}</button>
@@ -81,67 +81,82 @@ function loadSaved() {
 </template>
 
 <style scoped>
-/* 게임을 가리지 않게 오른쪽 위에 띄운다. 떠 있는 동안에도 계속 움직일 수 있다. */
+/* 게임을 가리지 않게 오른쪽 위에 시스템 메시지처럼 글자만 띄운다. 떠 있는 동안에도 계속 움직일 수 있다. */
 .card {
   position: absolute;
-  top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+  top: calc(max(12px, env(safe-area-inset-top)) + 56px);
   right: 12px;
   width: min(300px, calc(100% - 24px));
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(18, 8, 40, 0.94);
-  box-shadow: 0 0 32px rgba(62, 240, 255, 0.14);
-  text-align: center;
+  --muted: var(--float-muted);
+  text-align: right;
+  text-shadow: var(--float-shadow);
+  /* 바탕이 없으니 글자 사이로 보이는 블록을 그대로 누를 수 있게 한다 */
+  pointer-events: none;
 }
 h2 {
   margin: 0 0 6px;
-  font-size: 16px;
+  font-size: 15px;
   color: #fff;
 }
 p {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1.6;
   color: var(--text);
   word-break: keep-all;
+  text-wrap: balance;
+}
+.card :deep(.google),
+button {
+  pointer-events: auto;
+}
+.card :deep(.google) {
+  justify-content: flex-end;
+}
+.card :deep(.google > div) {
+  text-shadow: none; /* 구글 버튼은 구글이 그린 모양 그대로 둔다 */
 }
 .row {
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 8px;
-  margin-top: 8px;
+  margin: 4px -12px 0 0; /* 버튼의 누르는 자리만큼 밀어 글자 끝을 맞춘다 */
 }
 button {
-  padding: 7px 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
+  padding: 10px 12px;
+  border: none;
+  background: none;
   color: var(--text);
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: inherit;
+}
+button:hover:not(:disabled),
+button:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 .primary {
-  border-color: transparent;
-  background: var(--neon);
-  color: #07020f;
-  font-weight: 700;
+  color: var(--neon);
 }
-.danger {
-  border-color: rgba(255, 107, 154, 0.5);
+.danger,
+.error {
   color: #ff6b9a;
 }
 .error {
   margin: 12px 0 0;
-  color: #ff6b9a;
 }
 @media (max-width: 480px) {
+  /* 아래쪽 알림·좌표 글자와 겹치지 않게 그 위에 둔다 */
   .card {
     top: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px);
   }
 }
 </style>

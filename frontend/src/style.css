@@ -6,6 +6,11 @@
   --accent: #b18cff;
   --text: #e9e4ff;
   --muted: #8d84b5;
+  /** 게임 화면 위에 바탕 없이 뜨는 글자. 벽이나 블록과 겹쳐도 읽히게 어두운 윤곽을 두른다 */
+  --float-muted: #c3bbe6;
+  --float-shadow:
+    0 1px 1px var(--bg), 0 -1px 1px var(--bg), 1px 0 1px var(--bg), -1px 0 1px var(--bg),
+    0 0 4px var(--bg), 0 0 4px var(--bg), 0 0 10px var(--bg), 0 0 10px var(--bg);
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);

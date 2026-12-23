@@ -33,14 +33,25 @@ function loadScript(): Promise<GoogleId> {
 }
 
 /** 버튼을 그린다. 콜백은 페이지에 하나뿐이라, 마지막에 그린 버튼이 결과를 받는다. */
-export async function renderGoogleButton(parent: HTMLElement, clientId: string, handler: (credential: string) => void) {
+export async function renderGoogleButton(
+  parent: HTMLElement,
+  clientId: string,
+  handler: (credential: string) => void,
+  small = false,
+) {
   const id = await loadScript()
   onCredential = handler
   if (initializedFor !== clientId) {
     id.initialize({ client_id: clientId, callback: (r) => onCredential?.(r.credential) })
     initializedFor = clientId
   }
-  id.renderButton(parent, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ko' })
+  id.renderButton(parent, {
+    theme: 'filled_black',
+    size: small ? 'small' : 'large',
+    shape: 'pill',
+    text: small ? 'signin' : 'continue_with',
+    locale: 'ko',
+  })
 }
 
 /** 버튼이 사라졌으면 뒤늦게 오는 결과를 무시한다. */
