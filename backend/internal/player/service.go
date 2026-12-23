@@ -154,7 +154,7 @@ func (s *Service) Connect(p *Player) error {
 			return nil
 		}
 		previous := p.Position()
-		if !s.isFree(previous) {
+		if !s.canStand(previous) {
 			p.MoveTo(s.randomSpawn())
 		}
 		s.Players.Reindex(p, &previous)
@@ -181,12 +181,18 @@ func (s *Service) ToMyResponse(p *Player, token *string) MyResponse {
 		GoogleLinked: p.GoogleSub != "", Token: token}
 }
 
-func (s *Service) isFree(pt world.Point) bool {
-	if !s.World.InBounds(pt) || s.World.TypeAt(pt) != world.Empty || s.Crystals.Has(pt) {
+// canStand 는 플레이어가 서 있을 수 있는 칸인지다. 색 칸 위에도 설 수 있다.
+func (s *Service) canStand(pt world.Point) bool {
+	if s.World.TypeAt(pt).Solid() || s.Crystals.Has(pt) {
 		return false
 	}
 	_, taken := s.Players.OnlineAt(pt)
 	return !taken
+}
+
+// isFree 는 아무것도 없는 칸인지다.
+func (s *Service) isFree(pt world.Point) bool {
+	return s.World.TypeAt(pt) == world.Empty && s.canStand(pt)
 }
 
 var errNoSpawn = errors.New("no free cell to spawn")

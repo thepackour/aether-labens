@@ -61,7 +61,7 @@ func TestSlidesToWallAndCollectsCrystals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.To != pt(44, 40) || len(r.Collected) != 1 || r.Collected[0] != pt(42, 40) || f.me.Crystals != 1 || r.Me.Score != 1 {
+	if r.To != pt(44, 40) || len(r.Collected) != 1 || r.Collected[0] != pt(42, 40) || f.me.Crystals != 1 || r.Me.Score != 0 {
 		t.Fatalf("got %+v", r)
 	}
 	if _, ok := f.repo.OnlineAt(pt(44, 40)); !ok {
@@ -119,6 +119,102 @@ func TestColorBlockUsesDailyMovesAndStopsBeforeCrystal(t *testing.T) {
 	f.w.Set(pt(45, 45), color)
 	if _, err := f.svc.MoveBlock(f.me, pt(45, 45), right); code(err) != "DAILY_LIMIT_REACHED" {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func countCells(w *world.World, want world.Cell) int {
+	n := 0
+	for _, c := range w.Chunks() {
+		for _, b := range c.Bytes() {
+			if world.Cell(b) == want {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func TestBlockIntoSameColorGoalScores(t *testing.T) {
+	f := newFixture(t)
+	block, goal := world.NewCell(world.Color, 3), world.NewCell(world.Goal, 3)
+	f.w.Set(pt(42, 42), block)
+	f.w.Set(pt(42, 45), goal)
+	r, err := f.svc.MoveBlock(f.me, pt(42, 42), down)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.To != pt(42, 45) || r.Scored != 1 || r.Me.Score != 1 || r.Me.Crystals != 0 || r.Me.ColorMovesLeft != 1 {
+		t.Fatalf("got %+v", r)
+	}
+	// 둘 다 사라지고 같은 색으로 다른 곳에 하나씩 새로 생긴다
+	if f.w.TypeAt(pt(42, 42)) != world.Empty || f.w.TypeAt(pt(42, 45)) != world.Empty || len(r.ChangedCells) != 4 {
+		t.Fatalf("got %+v", r.ChangedCells)
+	}
+	if countCells(f.w, block) != 1 || countCells(f.w, goal) != 1 {
+		t.Fatal("같은 색 블록과 칸이 하나씩 있어야 합니다")
+	}
+}
+
+func TestBlockStopsBeforeOtherColorGoal(t *testing.T) {
+	f := newFixture(t)
+	f.w.Set(pt(42, 42), world.NewCell(world.Color, 3))
+	f.w.Set(pt(42, 45), world.NewCell(world.Goal, 2))
+	r, err := f.svc.MoveBlock(f.me, pt(42, 42), down)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.To != pt(42, 44) || r.Scored != 0 || r.Me.Score != 0 || f.w.TypeAt(pt(42, 45)) != world.Goal {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestPlayerPassesAndRestsOnGoal(t *testing.T) {
+	f := newFixture(t)
+	f.w.Set(pt(42, 40), world.NewCell(world.Goal, 0))
+	f.w.Set(pt(44, 40), world.NewCell(world.Goal, 1))
+	f.w.Set(pt(45, 40), world.NewCell(world.Wall, 0))
+	if r, _ := f.svc.MovePlayer(f.me, right); r.To != pt(44, 40) || r.Me.Score != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	// 색 칸 위에서 나갔다 들어와도 그 자리에 그대로 있다
+	f.psvc.Disconnect(f.me)
+	for deadline := time.Now().Add(time.Second); ; time.Sleep(time.Millisecond) {
+		if _, online := f.repo.OnlineAt(pt(44, 40)); !online {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("접속이 끊기지 않았습니다")
+		}
+	}
+	if err := f.psvc.Connect(f.me); err != nil {
+		t.Fatal(err)
+	}
+	if f.me.Position() != pt(44, 40) {
+		t.Fatalf("got %+v", f.me.Position())
+	}
+}
+
+func TestEnsureGoalsFillsEveryColorOnce(t *testing.T) {
+	f := newFixture(t)
+	count := func() (total, least int) {
+		least = 1 << 30
+		for c := range world.ColorCount {
+			n := countCells(f.w, world.NewCell(world.Goal, c))
+			total += n
+			least = min(least, n)
+		}
+		return
+	}
+	if err := f.svc.EnsureGoals(); err != nil {
+		t.Fatal(err)
+	}
+	total, least := count()
+	if total != 96*96/cellsPerGoal || least < total/world.ColorCount {
+		t.Fatalf("total %d least %d", total, least)
+	}
+	_ = f.svc.EnsureGoals()
+	if again, _ := count(); again != total {
+		t.Fatalf("다시 불러도 늘지 않아야 합니다: %d -> %d", total, again)
 	}
 }
 

@@ -1,6 +1,7 @@
 package world
 
-const colorCount = 6
+// ColorCount 는 색상 블록과 색 칸의 색 가짓수다.
+const ColorCount = 6
 
 // Generate 는 시드로 고정 맵을 만든다. 같은 시드면 항상 같은 맵이고,
 // Spring Boot 버전(java.util.Random)과도 같은 맵이 나온다.
@@ -85,7 +86,7 @@ func Generate(seed int64, widthChunks, heightChunks int) *World {
 	// 색상 블록
 	for i := 0; i < area/90; i++ {
 		p := randomEmpty()
-		w.Set(p, NewCell(Color, r.nextInt(colorCount)))
+		w.Set(p, NewCell(Color, r.nextInt(ColorCount)))
 	}
 	return w
 }

@@ -23,18 +23,20 @@ type Board interface {
 	Solid(p world.Point) bool    // 벽·블록·맵 밖처럼 들어갈 수 없는 칸
 	Occupied(p world.Point) bool // 다른 플레이어가 서 있는 칸
 	HasCrystal(p world.Point) bool
+	Goal(p world.Point) (color int, ok bool) // 색 칸이면 그 색 번호
 }
 
 type SlideResult struct {
 	Start, End world.Point
 	Passed     []world.Point
 	Hit        *world.Point // 부딪힌 단단한 칸. 플레이어 앞에서 멈췄으면 nil
+	Scored     bool         // 색상 블록이 같은 색 칸(End)에 들어갔는지
 }
 
 func (r SlideResult) Moved() bool { return r.Start != r.End }
 
-// Slide 는 무언가에 부딪힐 때까지 미끄러진다. stopBeforeCrystal 이면 재화 앞에서도 멈춘다(색상 블록용).
-func Slide(b Board, start world.Point, d Direction, stopBeforeCrystal bool) SlideResult {
+// Slide 는 플레이어가 무언가에 부딪힐 때까지 미끄러진 결과다. 재화와 색 칸은 그냥 지나간다.
+func Slide(b Board, start world.Point, d Direction) SlideResult {
 	current := start
 	passed := []world.Point{}
 	for {
@@ -42,10 +44,34 @@ func Slide(b Board, start world.Point, d Direction, stopBeforeCrystal bool) Slid
 		if b.Solid(next) {
 			return SlideResult{Start: start, End: current, Passed: passed, Hit: &next}
 		}
-		if b.Occupied(next) || (stopBeforeCrystal && b.HasCrystal(next)) {
+		if b.Occupied(next) {
 			return SlideResult{Start: start, End: current, Passed: passed}
 		}
 		current = next
 		passed = append(passed, current)
+	}
+}
+
+// SlideBlock 은 색상 블록이 미끄러진 결과다. 같은 색 칸을 만나면 그 안에 들어가고,
+// 재화와 다른 색 칸 앞에서는 멈춘다(덮어써서 없애지 않게).
+func SlideBlock(b Board, start world.Point, d Direction, color int) SlideResult {
+	r := SlideResult{Start: start, End: start}
+	for {
+		next := r.End.Offset(d.DX, d.DY)
+		if b.Solid(next) {
+			r.Hit = &next
+			return r
+		}
+		if b.Occupied(next) || b.HasCrystal(next) {
+			return r
+		}
+		if goal, ok := b.Goal(next); ok {
+			if goal == color {
+				r.End = next
+				r.Scored = true
+			}
+			return r
+		}
+		r.End = next
 	}
 }

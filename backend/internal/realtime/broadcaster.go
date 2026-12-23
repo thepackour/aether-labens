@@ -22,6 +22,7 @@ const (
 	PlayerMoved  = "player-moved"
 	CellChanged  = "cell-changed"
 	BlockMoved   = "block-moved"
+	BlockScored  = "block-scored"
 	Resync       = "resync"
 	Hello        = "hello"
 )
