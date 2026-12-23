@@ -14,9 +14,9 @@ describe('업적 목록', () => {
     expect(['탄소', '인', '알루미늄', '물'].map(withRo)).toEqual(['탄소로', '인으로', '알루미늄으로', '물로'])
   })
 
-  it('E, m, c 만 기울인다', () => {
+  it('E, m, c, ² 만 굵게 쓴다', () => {
     const parts = nameParts(achievementInfo('ether-merch')!.name)
-    expect(parts.filter((p) => p.italic).map((p) => p.text)).toEqual(['E', 'm', 'c'])
+    expect(parts.filter((p) => p.bold).map((p) => p.text)).toEqual(['E', 'm', 'c', '²'])
     expect(parts.map((p) => p.text).join('')).toBe('Ether=merch²')
   })
 })

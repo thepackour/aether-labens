@@ -4,7 +4,7 @@ import { atomOf, MAX_ATOMIC_NUMBER } from '../game/atom'
 export interface AchievementInfo {
   id: string
   category: AchievementCategory
-  /** 밑줄로 감싼 글자는 기울여 쓴다. 예: `_E_ther` */
+  /** 별표로 감싼 글자만 굵게 쓴다. 예: `*E*ther` */
   name: string
   description: string
   /** 에테르 결정을 이만큼 주워야 하는 업적 */
@@ -47,8 +47,8 @@ const fusions: AchievementInfo[] = Array.from({ length: MAX_ATOMIC_NUMBER - 1 },
 export const ACHIEVEMENTS: readonly AchievementInfo[] = [
   { id: 'first-goal', category: 'tutorial', name: '시작', description: '색 블록을 색 칸으로 이동' },
   { id: 'coin-picker', category: 'tutorial', name: '동전 줍기', description: '에테르 결정 10개 이상 수집', crystals: 10 },
-  // E=mc² 이 보이도록 E, m, c 만 기울인다
-  { id: 'ether-merch', category: 'tutorial', name: '_E_ther=_m_er_c_h²', description: '상점에서 아이템 구매' },
+  // E=mc² 이 보이도록 E, m, c, ² 만 굵게 쓴다
+  { id: 'ether-merch', category: 'tutorial', name: '*E*ther=*m*er*c*h*²*', description: '상점에서 아이템 구매' },
   { id: 'interference', category: 'tutorial', name: '간섭', description: '이벤트에 참여', pending: true },
   { id: 'stabilization', category: 'tutorial', name: '안정화', description: '전자를 구매' },
   { id: 'contraction', category: 'challenge', name: '길이 수축', description: '50칸 이상의 거리를 한 번에 이동' },
@@ -64,10 +64,10 @@ export const ACHIEVEMENTS: readonly AchievementInfo[] = [
 
 export const achievementInfo = (id: string) => ACHIEVEMENTS.find((a) => a.id === id)
 
-/** 업적 이름을 기울일 부분과 아닌 부분으로 나눈다. */
-export function nameParts(name: string): { text: string; italic: boolean }[] {
+/** 업적 이름을 굵게 쓸 부분과 아닌 부분으로 나눈다. */
+export function nameParts(name: string): { text: string; bold: boolean }[] {
   return name
-    .split('_')
-    .map((text, i) => ({ text, italic: i % 2 === 1 }))
+    .split('*')
+    .map((text, i) => ({ text, bold: i % 2 === 1 }))
     .filter((p) => p.text)
 }

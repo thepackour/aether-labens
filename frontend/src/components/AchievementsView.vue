@@ -122,6 +122,10 @@ ul {
   touch-action: pan-y;
   overscroll-behavior: contain;
   list-style: none;
+  scrollbar-width: none; /* 스크롤은 되지만 막대는 보이지 않게 */
+}
+ul::-webkit-scrollbar {
+  display: none;
 }
 li {
   display: grid;
