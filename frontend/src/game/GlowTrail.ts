@@ -398,6 +398,7 @@ export class GlowTrail {
 
   /** @return 빛이 남아 있으면 1 */
   private drawStrands(): number {
+    const T = this.tile
     const e = this.strandEnergy.map((v, i) => Math.min(1, v + this.strandEnergyB[i]))
     const data = this.strandTex.image.data
     const W = e.length
@@ -409,7 +410,10 @@ export class GlowTrail {
       const r = (tint >> 16) & 0xff
       const g = (tint >> 8) & 0xff
       const b = tint & 0xff
-      const amp = Math.min(1, k * 0.6 * GLOW.intensity)
+      // 도착 지점 앞(벽 쪽)에서는 가운데 빛처럼 미리 사그라든다
+      const sAt = i * this.step
+      const endFade = smoothstep(this.length + T * 0.1, this.length - T * 1.1, sAt)
+      const amp = Math.min(1, k * 0.6 * GLOW.intensity) * endFade
       for (let y = 0; y < PROFILE_H; y++) {
         const d = Math.abs((y + 0.5) / PROFILE_H - 0.5) * 2
         const glow = Math.exp(-d * d * 7) * (1 - d * d)
@@ -430,6 +434,7 @@ export class GlowTrail {
     const T = this.tile
     const { nx, ny, h, solid } = this
     const R = Math.ceil((T * 0.75) / h)
+    const RA = Math.ceil((T * 1.4) / h)
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i
@@ -447,7 +452,16 @@ export class GlowTrail {
             best = Math.min(best, Math.hypot(dx, dy))
           }
         }
-        this.wallFade[k] = smoothstep(T * 0.05, T * 0.6, best)
+        // 움직이던 방향 앞쪽의 벽은 훨씬 멀리서부터 옅어지게 한다(벽에서 끊겨 보이지 않게)
+        let ahead = Infinity
+        for (let di = 1; di <= RA; di++) {
+          if (i + di >= nx) break
+          if (solid[k + di]) {
+            ahead = (di - 0.5) * h
+            break
+          }
+        }
+        this.wallFade[k] = smoothstep(T * 0.05, T * 0.6, best) * smoothstep(T * 0.05, T * 1.3, ahead)
       }
     }
   }
