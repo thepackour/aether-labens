@@ -23,6 +23,7 @@ type Items struct {
 	Energy       map[string]int `json:"energy,omitempty"`      // 아직 쓰지 않은 에너지 개수
 	Glowing      []world.Point  `json:"glowing,omitempty"`     // 자외선으로 빛나는 색상 블록 위치
 	ThermalUntil time.Time      `json:"thermalUntil,omitzero"` // 적외선 열화상이 끝나는 때
+	Look         Look           `json:"look,omitzero"`
 	XRayUsed     int            `json:"xrayUsed,omitempty"`
 	XRayDate     string         `json:"xrayDate,omitempty"` // 게임 시간대 기준 날짜
 }
@@ -42,6 +43,13 @@ func (p *Player) Items() Items { return p.items.Clone() }
 
 // RestoreItems 는 DB 에서 불러올 때 쓴다. 저장할 변경으로 치지 않는다.
 func (p *Player) RestoreItems(i Items) { p.items = i }
+
+func (p *Player) Look() Look { return p.items.Look }
+
+func (p *Player) SetLook(l Look) {
+	p.items.Look = l
+	p.dirty = true
+}
 
 func (p *Player) Electrons() int { return p.items.Electrons }
 

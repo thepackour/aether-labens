@@ -298,7 +298,7 @@ export class GameController {
         if (e.id === this.me?.id) return // 내 이동은 응답으로 이미 그렸다
         for (const c of e.collected) this.store.takeCrystal(c.x, c.y)
         this.scene.syncCrystals()
-        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, score: e.score, electrons: e.electrons, x: e.from.x, y: e.from.y }
+        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, score: e.score, electrons: e.electrons, look: e.look, x: e.from.x, y: e.from.y }
         if (!this.store.players.has(e.id)) {
           this.store.players.set(e.id, info)
           this.scene.syncPlayers()
@@ -458,7 +458,7 @@ export class GameController {
   }
 
   private toInfo(me: MyPlayer): PlayerInfo {
-    return { id: me.id, name: me.name, colorIndex: me.colorIndex, score: me.score, electrons: me.electrons, x: me.x, y: me.y }
+    return { id: me.id, name: me.name, colorIndex: me.colorIndex, score: me.score, electrons: me.electrons, look: me.look, x: me.x, y: me.y }
   }
 
   private updateHud(patch: Partial<HudState>) {

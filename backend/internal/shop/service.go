@@ -90,6 +90,28 @@ func (s *Service) Buy(p *player.Player, id string) (Response, error) {
 	return out, err
 }
 
+// Restyle 은 가시광선 에너지를 써서 캐릭터 모습을 바꾼다.
+func (s *Service) Restyle(p *player.Player, look player.Look) (player.MyResponse, error) {
+	var out player.MyResponse
+	err := s.Queue.Run(func() error {
+		if !look.Valid() {
+			return apperr.New(apperr.InvalidInput)
+		}
+		cost := p.Look().Cost(look)
+		if p.Energy(Visible) < cost {
+			return apperr.New(apperr.EnergyNotOwned)
+		}
+		if cost > 0 {
+			p.AddEnergy(Visible, -cost)
+		}
+		p.SetLook(look)
+		s.Broadcaster.Publish(realtime.PlayerUpdated, player.ToResponse(p), p.Position())
+		out = s.PlayerSvc.ToMyResponse(p, nil)
+		return nil
+	})
+	return out, err
+}
+
 // Use 는 가진 에너지 하나를 쓴다. 효과를 낼 수 없으면 에너지를 쓰지 않고 오류를 돌려준다.
 // target 은 X선으로 갈 칸이다.
 func (s *Service) Use(p *player.Player, id string, target *world.Point) (UseResponse, error) {

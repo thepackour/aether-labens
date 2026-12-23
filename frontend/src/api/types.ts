@@ -13,6 +13,15 @@ export interface WorldInfo {
   dailyColorMoves: number
 }
 
+/** 꾸미기로 바꾼 모습. 0 은 기본, 1 부터 고른 번호(game/look.ts) */
+export interface Look {
+  proton: number
+  neutron: number
+  electron: number
+  orbit: number
+  effect: number
+}
+
 export interface PlayerInfo {
   id: string
   name: string
@@ -23,6 +32,7 @@ export interface PlayerInfo {
   score: number
   /** 상점에서 산 전자 수 */
   electrons: number
+  look: Look
 }
 
 export interface MyPlayer extends PlayerInfo {
@@ -77,6 +87,7 @@ export interface PlayerMovedEvent {
   colorIndex: number
   score: number
   electrons: number
+  look: Look
   from: Point
   to: Point
   collected: Point[]

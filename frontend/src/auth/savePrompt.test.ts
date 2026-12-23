@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MyPlayer } from '../api/types'
+import { DEFAULT_LOOK } from '../game/look'
 import { shouldOfferSave } from './savePrompt'
 
 const me = (patch: Partial<MyPlayer>): MyPlayer => ({
@@ -14,6 +15,7 @@ const me = (patch: Partial<MyPlayer>): MyPlayer => ({
   colorMovesMax: 10,
   viewRadius: 10,
   electrons: 0,
+  look: DEFAULT_LOOK,
   energy: {},
   glowing: [],
   xrayLeft: 2,

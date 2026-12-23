@@ -99,7 +99,7 @@ func TestBuyRejectsPoorUnknownAndUnreleased(t *testing.T) {
 	expect(t, err, apperr.NotEnoughCrystals)
 	_, err = f.svc.Buy(f.me, "sun")
 	expect(t, err, apperr.InvalidInput)
-	for _, id := range []string{Microwave, Visible} {
+	for _, id := range []string{Microwave} {
 		_, err = f.svc.Buy(f.me, id)
 		expect(t, err, apperr.NotOnSale)
 	}
@@ -175,6 +175,24 @@ func TestUltravioletIsRefundedWhenSomeoneElseScores(t *testing.T) {
 	m := must[movement.MoveResponse](t)(f.move.MoveBlock(other, pt(42, 42), movement.Direction{DX: 1}))
 	if m.Scored != 1 || f.me.Energy(Ultraviolet) != 1 || len(f.me.Items().Glowing) != 0 {
 		t.Fatalf("scored %d, items %+v", m.Scored, f.me.Items())
+	}
+}
+
+func TestRestyleCostsOnePerChangeAndResetIsFree(t *testing.T) {
+	f := newFixture(t)
+	f.me.AddEnergy(Visible, 3)
+	me := must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{Proton: 2, Effect: 1}))
+	if me.Energy[Visible] != 1 || me.Look != (player.Look{Proton: 2, Effect: 1}) {
+		t.Fatalf("got %+v", me)
+	}
+	_, err := f.svc.Restyle(f.me, player.Look{Proton: 3, Orbit: 1, Effect: 1})
+	expect(t, err, apperr.EnergyNotOwned)
+	_, err = f.svc.Restyle(f.me, player.Look{Proton: player.LookColors + 1})
+	expect(t, err, apperr.InvalidInput)
+	// 그대로 두거나 기본으로 되돌리는 것은 공짜다
+	me = must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{Proton: 2}))
+	if me.Energy[Visible] != 1 || me.Look != (player.Look{Proton: 2}) {
+		t.Fatalf("got %+v", me)
 	}
 }
 

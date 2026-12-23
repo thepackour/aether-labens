@@ -516,7 +516,10 @@ export class GameScene {
         view.y = player.y
         view.atom.setScore(player.score, this.time)
       }
-      if (view) this.setElectrons(view, player.electrons)
+      if (view) {
+        this.setElectrons(view, player.electrons)
+        view.atom.setLook(player.look)
+      }
       if (player.id === this.myId) {
         this.myCell = { x: player.x, y: player.y }
         this.refreshColorRange()
@@ -528,7 +531,7 @@ export class GameScene {
     const color = colorOf(Palette.players, player.colorIndex)
     const isMe = player.id === this.myId
     const root = new Container()
-    const atom = new AtomView(color, isMe, player.score, player.electrons)
+    const atom = new AtomView(color, isMe, player.score, player.electrons, player.look)
     root.addChild(atom.root)
     const label = new Text({
       text: player.name,

@@ -4,7 +4,7 @@ import { atomOf } from '../game/atom'
 import type { HudState } from '../game/GameController'
 
 const props = defineProps<{ state: HudState; canSave: boolean }>()
-defineEmits<{ leave: []; save: []; shop: [] }>()
+defineEmits<{ leave: []; save: []; shop: []; customize: [] }>()
 
 const score = computed(() => props.state.me?.score ?? 0)
 const atom = computed(() => atomOf(score.value))
@@ -59,6 +59,7 @@ const connectionLabel = computed(
       <div class="item connection" :class="state.connection">{{ connectionLabel }}</div>
       <div class="actions">
         <button v-if="state.me" class="shop" @click="$emit('shop')">상점</button>
+        <button v-if="state.me" class="customize" @click="$emit('customize')">꾸미기</button>
         <button v-if="canSave && state.me && !state.me.googleLinked" class="save" @click="$emit('save')">
           진행도 저장
         </button>
@@ -159,6 +160,9 @@ button:focus-visible {
 }
 .shop {
   color: #c7a6ff;
+}
+.customize {
+  color: #7dff9b;
 }
 .thermal {
   color: #ffd05a;
