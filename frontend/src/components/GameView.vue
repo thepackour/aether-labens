@@ -39,8 +39,8 @@ function linked() {
 
 function requestLeave() {
   const me = hud.value.me
-  // 잃을 점수가 없거나 저장된 계정이면 묻지 않고 나간다
-  if (!me || me.googleLinked || me.score === 0) emit('leave')
+  // 잃을 진행도가 없거나 저장된 계정이면 묻지 않고 나간다
+  if (!me || me.googleLinked || (me.score === 0 && me.crystals === 0)) emit('leave')
   else saveCard.value = 'leave'
 }
 

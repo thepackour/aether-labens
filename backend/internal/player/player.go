@@ -22,6 +22,7 @@ type Player struct {
 
 	position       atomic.Pointer[world.Point]
 	Crystals       int
+	score          int
 	ColorMovesUsed int
 	ColorMovesDate *time.Time // 날짜만 쓴다(게임 시간대 기준)
 	connections    int
@@ -44,9 +45,9 @@ func New(id, tokenHash, name string, colorIndex int, pos world.Point) *Player {
 }
 
 // Restore 는 DB 에서 불러올 때 쓴다. 저장할 변경으로 치지 않는다.
-func Restore(id, tokenHash, name string, colorIndex int, pos world.Point, crystals, used int, date *time.Time) *Player {
+func Restore(id, tokenHash, name string, colorIndex int, pos world.Point, crystals, score, used int, date *time.Time) *Player {
 	p := &Player{ID: id, TokenHash: tokenHash, Name: name, ColorIndex: colorIndex,
-		Crystals: crystals, ColorMovesUsed: used, ColorMovesDate: date}
+		Crystals: crystals, score: score, ColorMovesUsed: used, ColorMovesDate: date}
 	p.position.Store(&pos)
 	return p
 }
@@ -60,8 +61,15 @@ func (p *Player) MoveTo(pos world.Point) {
 	}
 }
 
-// Score 는 캐릭터 원소(수소 → 헬륨 → …)를 정하는 점수다. 지금은 모은 재화 수가 곧 점수다.
-func (p *Player) Score() int { return p.Crystals }
+// Score 는 캐릭터 원소(수소 → 헬륨 → …)를 정하는 점수다. 색상 블록을 같은 색 칸에 넣으면 오른다.
+func (p *Player) Score() int { return p.score }
+
+func (p *Player) AddScore(n int) {
+	if n != 0 {
+		p.score += n
+		p.dirty = true
+	}
+}
 
 func (p *Player) AddCrystals(n int) {
 	if n != 0 {

@@ -112,6 +112,9 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	} else {
 		a.Crystals.Load(savedCrystals)
 	}
+	if err := a.Movement.EnsureGoals(); err != nil {
+		return nil, err
+	}
 
 	if a.Store != nil {
 		a.Snapshotter = &persistence.Snapshotter{Store: a.Store, World: a.World, Players: a.Players,

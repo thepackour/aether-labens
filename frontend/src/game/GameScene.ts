@@ -18,6 +18,7 @@ interface ChunkView {
   lines: Container
   cracked: CrackedView[]
   colors: ColorView[]
+  goals: GoalView[]
 }
 
 interface CrackedView {
@@ -34,6 +35,19 @@ interface ColorView {
   y: number
   phase: number
 }
+
+interface GoalView {
+  glow: Graphics
+  phase: number
+}
+
+/** 색상 블록이 색 칸에 들어갔을 때 퍼지는 빛 */
+interface GoalBurst {
+  g: Graphics
+  start: number
+}
+
+const BURST_MS = 520
 
 interface PlayerView {
   root: Container
@@ -74,6 +88,7 @@ export class GameScene {
   private crystalViews = new Map<string, Graphics>()
   private playerViews = new Map<string, PlayerView>()
   private trails: Trail[] = []
+  private bursts: GoalBurst[] = []
 
   private scale = 1
   private viewRadius = 10
@@ -155,7 +170,7 @@ export class GameScene {
     const lines = new Container()
     container.addChild(fill)
     lines.addChild(glow, neon, detail)
-    const view: ChunkView = { container, lines, cracked: [], colors: [] }
+    const view: ChunkView = { container, lines, cracked: [], colors: [], goals: [] }
 
     const isWall = (x: number, y: number) => {
       const c = this.store.getCell(x, y)
@@ -175,6 +190,10 @@ export class GameScene {
         }
         if (type === CellType.COLOR) {
           view.colors.push(this.makeColor(container, x, y, cellValue(cell)))
+          continue
+        }
+        if (type === CellType.GOAL) {
+          view.goals.push(this.makeGoal(container, x, y, cellValue(cell)))
           continue
         }
         if (type !== CellType.WALL) continue
@@ -290,6 +309,46 @@ export class GameScene {
     root.addChild(glow, body, arrows)
     parent.addChild(root)
     return { root, glow, x, y, phase: Math.random() * Math.PI * 2 }
+  }
+
+  /** 색 칸: 같은 색 블록이 들어갈 빈 자리. 속을 비우고 모서리만 그려 블록과 구분한다. */
+  private makeGoal(parent: Container, x: number, y: number, colorIndex: number): GoalView {
+    const color = colorOf(Palette.blocks, colorIndex)
+    const root = new Container()
+    root.position.set(x * TILE, y * TILE)
+    const glow = new Graphics().roundRect(3, 3, TILE - 6, TILE - 6, 6).fill({ color, alpha: 0.3 })
+    glow.blendMode = 'add'
+    const frame = new Graphics()
+    // 모서리 둥글기는 색상 블록(makeColor)과 맞춘다
+    const a = 4
+    const b = TILE - 4
+    const r = 6
+    const len = 9
+    frame
+      .moveTo(a, a + len).lineTo(a, a + r).arcTo(a, a, a + r, a, r).lineTo(a + len, a)
+      .moveTo(b - len, a).lineTo(b - r, a).arcTo(b, a, b, a + r, r).lineTo(b, a + len)
+      .moveTo(b, b - len).lineTo(b, b - r).arcTo(b, b, b - r, b, r).lineTo(b - len, b)
+      .moveTo(a + len, b).lineTo(a + r, b).arcTo(a, b, a, b - r, r).lineTo(a, b - len)
+      .stroke({ width: 2.5, color, alpha: 0.95, cap: 'round' })
+      .roundRect(TILE / 2 - 4, TILE / 2 - 4, 8, 8, 3)
+      .stroke({ width: 1.5, color, alpha: 0.7 })
+    root.addChild(glow, frame)
+    parent.addChild(root)
+    return { glow, phase: Math.random() * Math.PI * 2 }
+  }
+
+  /** 블록이 색 칸에 들어간 자리에서 그 색 빛이 한 번 퍼진다. */
+  playGoal(at: Point, colorIndex: number) {
+    const color = colorOf(Palette.blocks, colorIndex)
+    const half = TILE / 2
+    const g = new Graphics()
+      .roundRect(-half, -half, TILE, TILE, 7)
+      .fill({ color, alpha: 0.35 })
+      .stroke({ width: 3, color })
+    g.blendMode = 'add'
+    g.position.set((at.x + 0.5) * TILE, (at.y + 0.5) * TILE)
+    this.trailLayer.addChild(g)
+    this.bursts.push({ g, start: this.time })
   }
 
   /** 카메라 범위 밖의 색상 블록은 흐리게: 그 블록은 지금 움직일 수 없다. */
@@ -449,6 +508,18 @@ export class GameScene {
     // 이동 빛
     this.trails = this.trails.filter((trail) => this.drawTrail(trail, t))
 
+    // 색 칸에 들어간 빛
+    this.bursts = this.bursts.filter(({ g, start }) => {
+      const k = (t - start) / BURST_MS
+      if (k >= 1) {
+        g.destroy()
+        return false
+      }
+      g.scale.set(1 + 1.6 * (1 - Math.pow(1 - k, 3)))
+      g.alpha = 1 - k
+      return true
+    })
+
     // 카메라는 내 캐릭터에 고정
     const me = this.myId ? this.playerViews.get(this.myId) : undefined
     if (me) {
@@ -481,6 +552,9 @@ export class GameScene {
       }
       for (const c of view.colors) {
         c.glow.alpha = 0.55 + 0.45 * Math.sin(t * 0.004 + c.phase)
+      }
+      for (const c of view.goals) {
+        c.glow.alpha = 0.5 + 0.3 * Math.sin(t * 0.003 + c.phase)
       }
     }
     for (const g of this.crystalViews.values()) {

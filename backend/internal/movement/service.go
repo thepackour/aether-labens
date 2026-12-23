@@ -19,6 +19,7 @@ type MoveResponse struct {
 	To           world.Point       `json:"to"`
 	Collected    []world.Point     `json:"collected"`
 	ChangedCells []CellChange      `json:"changedCells"`
+	Scored       int               `json:"scored"` // 이번 이동으로 얻은 점수
 	Me           player.MyResponse `json:"me"`
 	EventID      int64             `json:"eventId"`
 }
@@ -41,7 +42,7 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 		if !p.Online() {
 			return apperr.New(apperr.PlayerOffline)
 		}
-		r := Slide(s.board(), p.Position(), d, false)
+		r := Slide(s.board(), p.Position(), d)
 
 		collected := []world.Point{}
 		for _, pt := range r.Passed {
@@ -94,7 +95,7 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 			return apperr.New(apperr.DailyLimitReached)
 		}
 
-		r := Slide(s.board(), block, d, true)
+		r := SlideBlock(s.board(), block, d, cell.Value())
 		hitsCracked := r.Hit != nil && s.World.InBounds(*r.Hit) && s.World.TypeAt(*r.Hit) == world.Cracked
 		if !r.Moved() && !hitsCracked {
 			// 꼼짝도 안 하면 횟수를 쓰지 않는다
@@ -103,6 +104,13 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 			return nil
 		}
 		p.UseColorMove(today)
+
+		if r.Scored {
+			changed, eventID := s.score(p, block, r.End, cell.Value())
+			out = MoveResponse{From: block, To: r.End, Collected: []world.Point{}, ChangedCells: changed,
+				Scored: PointsPerGoal, Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: eventID}
+			return nil
+		}
 
 		changed := []CellChange{}
 		eventID := s.Broadcaster.LastEventID()
@@ -157,6 +165,10 @@ func (b board) Solid(p world.Point) bool {
 }
 func (b board) Occupied(p world.Point) bool   { _, ok := b.s.Players.OnlineAt(p); return ok }
 func (b board) HasCrystal(p world.Point) bool { return b.s.Crystals.Has(p) }
+func (b board) Goal(p world.Point) (int, bool) {
+	c := b.s.World.Get(p)
+	return c.Value(), c.Type() == world.Goal
+}
 
 func (s *Service) board() Board { return board{s} }
 
