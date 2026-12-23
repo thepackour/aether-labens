@@ -1,11 +1,10 @@
-import { atomOf } from '../game/atom'
 import type { MyPlayer } from '../api/types'
 
 const DISMISSED_KEY = 'aether-labens.save-prompt-dismissed'
 
 /** 진행도를 저장하라고 먼저 권할지. 게스트가 헬륨 이상이 되면 한 번만 권한다. */
 export function shouldOfferSave(me: MyPlayer, dismissedId: string | null): boolean {
-  return !me.googleLinked && atomOf(me.score).number >= 2 && dismissedId !== me.id
+  return !me.googleLinked && me.element >= 2 && dismissedId !== me.id
 }
 
 const SHOP_KEY = 'aether-labens.shop-prompted'

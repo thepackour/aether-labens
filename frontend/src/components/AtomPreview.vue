@@ -5,7 +5,7 @@ import type { Look } from '../api/types'
 import { AtomView } from '../game/AtomView'
 
 /** 게임과 같은 그림으로 내 캐릭터를 크게 보여 준다. */
-const props = defineProps<{ color: number; score: number; electrons: number; look: Look }>()
+const props = defineProps<{ color: number; element: number; electrons: number; look: Look }>()
 
 /** 그림을 그리는 크기. 화면에 보이는 크기는 CSS 로 정한다. */
 const SIZE = 300
@@ -29,7 +29,7 @@ onMounted(async () => {
     return
   }
   app = created
-  const view = new AtomView(props.color, true, props.score, props.electrons, props.look)
+  const view = new AtomView(props.color, true, props.element, props.electrons, props.look)
   view.root.position.set(SIZE / 2)
   view.root.scale.set(3.1)
   app.stage.addChild(view.root)

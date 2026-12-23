@@ -14,17 +14,16 @@ func unseen(t *testing.T, p *Player, want ...string) {
 	}
 }
 
-func TestScoreUnlocksEveryElementOnTheWay(t *testing.T) {
+func TestSeenAchievementsDoNotComeBack(t *testing.T) {
 	p := New("a", "a", "a", 0, world.Point{})
 	p.AddScore(1)
-	unseen(t, p, FirstGoal)
-	p.AddScore(9) // 5점과 10점 경계를 한 번에 넘는다
-	unseen(t, p, FirstGoal, FusionID(2), FusionID(3))
-	p.SeeAchievements([]string{FirstGoal, FusionID(2), "없는 업적"})
-	unseen(t, p, FusionID(3))
+	p.Unlock(QuantumLeap)
+	unseen(t, p, FirstGoal, QuantumLeap)
+	p.SeeAchievements([]string{FirstGoal, "없는 업적"})
+	unseen(t, p, QuantumLeap)
 	p.AddScore(1)
-	unseen(t, p, FusionID(3)) // 이미 알린 업적이 다시 나오지 않는다
-	if n := len(p.Achievements().Unlocked); n != 3 {
+	unseen(t, p, QuantumLeap) // 이미 알린 업적이 다시 나오지 않는다
+	if n := len(p.Achievements().Unlocked); n != 2 {
 		t.Fatalf("unlocked %d", n)
 	}
 }
@@ -46,6 +45,7 @@ func TestCollectedCrystalsKeepCountingAfterSpending(t *testing.T) {
 func TestBackfillGivesWhatOldPlayersAlreadyDid(t *testing.T) {
 	p := Restore("a", "a", "a", 0, world.Point{}, 12, 10, 0, nil)
 	p.RestoreItems(Items{Electrons: 1, Look: Look{Proton: 2}})
+	p.BackfillElement()
 	p.BackfillAchievements()
 	unseen(t, p, FirstGoal, FusionID(2), FusionID(3), EtherMerch, Stabilization, Excited, CoinPicker)
 	if !p.TakeDirty() {

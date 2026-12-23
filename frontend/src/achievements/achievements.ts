@@ -1,4 +1,4 @@
-import { atomOf, MAX_ATOMIC_NUMBER, scoreFor } from '../game/atom'
+import { atomOf, MAX_ATOMIC_NUMBER } from '../game/atom'
 
 /** 이름(id)과 달성 조건은 백엔드 internal/player/achievements.go 와 맞춘다. 달성 여부는 서버가 정한다. */
 export interface AchievementInfo {
@@ -30,8 +30,8 @@ export function withRo(word: string): string {
 /** 원소마다 하나씩: 수소 핵융합(헬륨), 헬륨 핵융합(리튬) … */
 const fusions: AchievementInfo[] = Array.from({ length: MAX_ATOMIC_NUMBER - 1 }, (_, i) => {
   const number = i + 2
-  const before = atomOf(scoreFor(number - 1))
-  const after = atomOf(scoreFor(number))
+  const before = atomOf(number - 1)
+  const after = atomOf(number)
   return {
     id: `fusion-${number}`,
     category: 'element',

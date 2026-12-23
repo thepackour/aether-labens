@@ -87,7 +87,7 @@ func TestElectronPriceGrowsAndStopsAtAtomicNumber(t *testing.T) {
 	}
 	_, err := f.svc.Buy(f.me, Electron)
 	expect(t, err, apperr.ElectronLimit)
-	f.me.AddScore(5) // 헬륨
+	f.me.RestoreElement(2) // 헬륨
 	if r := must[Response](t)(f.svc.Buy(f.me, Electron)); r.Me.Crystals != 925 || r.Me.Electrons != 2 {
 		t.Fatalf("got %+v", r)
 	}
@@ -242,6 +242,28 @@ func TestShopAchievements(t *testing.T) {
 	must[player.MyResponse](t)(f.svc.Restyle(f.me, player.Look{Proton: 1}))
 	to := pt(45, 45)
 	if r := must[UseResponse](t)(f.svc.Use(f.me, XRay, &to)); !slices.Equal(r.Me.NewAchievements, []string{player.Excited, player.QuantumLeap}) {
+		t.Fatalf("got %v", r.Me.NewAchievements)
+	}
+}
+
+func TestFusionUsesBoughtParticles(t *testing.T) {
+	f := newFixture(t)
+	r := must[Response](t)(f.svc.Buy(f.me, Proton))
+	if o := offer(r, Neutron); *o.Max != 2 || *offer(r, Proton).Max != 1 {
+		t.Fatalf("got %+v", r.Offers)
+	}
+	_, err := f.svc.Buy(f.me, Proton)
+	expect(t, err, apperr.FusionParticleLimit)
+	must[Response](t)(f.svc.Buy(f.me, Neutron))
+	f.me.AddScore(5)
+	_, err = f.svc.Fuse(f.me)
+	expect(t, err, apperr.FusionNotReady) // 중성자가 하나 모자란다
+	must[Response](t)(f.svc.Buy(f.me, Neutron))
+	r = must[Response](t)(f.svc.Fuse(f.me))
+	if r.Me.Element != 2 || r.Me.Crystals != 979 || offer(r, Proton).Price != 12 || offer(r, Neutron).Price != 7 || offer(r, Proton).Owned != 0 || *offer(r, Electron).Max != 2 {
+		t.Fatalf("got %+v", r)
+	}
+	if !slices.Contains(r.Me.NewAchievements, player.FusionID(2)) {
 		t.Fatalf("got %v", r.Me.NewAchievements)
 	}
 }

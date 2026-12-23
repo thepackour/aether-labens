@@ -12,6 +12,7 @@ import type {
   Point,
   WorldInfo,
 } from '../api/types'
+import { atomOf } from './atom'
 import { CellType, cellType, cellValue } from './cell'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { GameScene } from './GameScene'
@@ -297,7 +298,7 @@ export class GameController {
         if (e.id === this.me?.id) return // 내 이동은 응답으로 이미 그렸다
         for (const c of e.collected) this.store.takeCrystal(c.x, c.y)
         this.scene.syncCrystals()
-        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, score: e.score, electrons: e.electrons, look: e.look, x: e.from.x, y: e.from.y }
+        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, score: e.score, element: e.element, electrons: e.electrons, look: e.look, x: e.from.x, y: e.from.y }
         if (!this.store.players.has(e.id)) {
           this.store.players.set(e.id, info)
           this.scene.syncPlayers()
@@ -395,6 +396,7 @@ export class GameController {
   private async moveBlock(block: Point, direction: Direction) {
     try {
       const cell = this.store.getCell(block.x, block.y)
+      const before = this.me?.score ?? 0
       const result = await api.moveBlock(block.x, block.y, direction)
       for (const c of result.changedCells) this.applyCell(c)
       this.setMe(result.me)
@@ -402,7 +404,9 @@ export class GameController {
         this.select(null)
         if (cell !== undefined) this.scene.playGoal(result.to, cellValue(cell))
         this.scene.syncPlayers()
-        this.toast(`점수 +${result.scored}`) // 원소 업그레이드는 업적 알림이 알려 준다
+        const next = atomOf(result.me.element).next
+        const filled = next !== null && before < next && result.me.score >= next
+        this.toast(filled ? '핵융합에 필요한 점수를 다 모았다' : `점수 +${result.scored}`)
         return
       }
       const moved = result.from.x !== result.to.x || result.from.y !== result.to.y
@@ -455,7 +459,7 @@ export class GameController {
   }
 
   private toInfo(me: MyPlayer): PlayerInfo {
-    return { id: me.id, name: me.name, colorIndex: me.colorIndex, score: me.score, electrons: me.electrons, look: me.look, x: me.x, y: me.y }
+    return { id: me.id, name: me.name, colorIndex: me.colorIndex, score: me.score, element: me.element, electrons: me.electrons, look: me.look, x: me.x, y: me.y }
   }
 
   private updateHud(patch: Partial<HudState>) {

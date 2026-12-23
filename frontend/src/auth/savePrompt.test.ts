@@ -10,6 +10,7 @@ const me = (patch: Partial<MyPlayer>): MyPlayer => ({
   x: 0,
   y: 0,
   score: 0,
+  element: 1,
   crystals: 0,
   colorMovesLeft: 10,
   colorMovesMax: 10,
@@ -27,12 +28,12 @@ const me = (patch: Partial<MyPlayer>): MyPlayer => ({
 
 describe('shouldOfferSave', () => {
   it('게스트가 헬륨이 되면 권한다', () => {
-    expect(shouldOfferSave(me({ score: 4 }), null)).toBe(false)
-    expect(shouldOfferSave(me({ score: 5 }), null)).toBe(true)
+    expect(shouldOfferSave(me({ score: 5 }), null)).toBe(false)
+    expect(shouldOfferSave(me({ element: 2 }), null)).toBe(true)
   })
   it('이미 연결했거나 나중에를 눌렀으면 권하지 않는다', () => {
-    expect(shouldOfferSave(me({ score: 5, googleLinked: true }), null)).toBe(false)
-    expect(shouldOfferSave(me({ score: 5 }), 'a')).toBe(false)
-    expect(shouldOfferSave(me({ score: 5 }), '다른 플레이어')).toBe(true)
+    expect(shouldOfferSave(me({ element: 2, googleLinked: true }), null)).toBe(false)
+    expect(shouldOfferSave(me({ element: 2 }), 'a')).toBe(false)
+    expect(shouldOfferSave(me({ element: 2 }), '다른 플레이어')).toBe(true)
   })
 })
