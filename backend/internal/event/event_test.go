@@ -14,8 +14,9 @@ func pt(x, y int) world.Point { return world.Point{X: x, Y: y} }
 
 // 큐 없이 한 고루틴에서 부르므로 tick 에 시각을 직접 넣어 시간을 흘려보낸다.
 func newService() *Service {
-	return &Service{World: world.New(3, 3), Crystals: crystal.NewField(), Players: player.NewRepository(),
-		Broadcaster: realtime.NewBroadcaster()}
+	w, repo := world.New(3, 3), player.NewRepository()
+	return &Service{World: w, Crystals: crystal.NewField(), Players: repo, Only: "crystals",
+		Broadcaster: realtime.NewBroadcaster(), PlayerSvc: &player.Service{Location: time.UTC, DailyMoves: 10}}
 }
 
 func join(s *Service, id string, at world.Point) *player.Player {

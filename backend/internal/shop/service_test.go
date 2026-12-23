@@ -36,7 +36,7 @@ func newFixture(t *testing.T) *fixture {
 	repo, field := player.NewRepository(), crystal.NewField()
 	psvc := &player.Service{Players: repo, World: w, Crystals: field, Queue: q, Broadcaster: b,
 		Location: time.UTC, DailyMoves: 6, ViewRadius: 10}
-	events := &event.Service{World: w, Crystals: field, Players: repo, Queue: q, Broadcaster: b}
+	events := &event.Service{Only: "crystals", PlayerSvc: psvc, World: w, Crystals: field, Players: repo, Queue: q, Broadcaster: b}
 	csvc := &crystal.Service{Field: field, World: w, Queue: q, Broadcaster: b, Location: time.UTC, PerCell: 0.017,
 		Occupied: func(p world.Point) bool { _, ok := repo.OnlineAt(p); return ok }}
 	f := &fixture{events: events, w: w, field: field, repo: repo, psvc: psvc,
@@ -244,7 +244,7 @@ func TestMicrowaveOpensOneEventAndRefundsWhenCancelled(t *testing.T) {
 	}
 	_, err := f.svc.Use(f.me, Microwave, nil)
 	expect(t, err, apperr.EventInProgress)
-	f.events.Cancel()
+	f.events.Close()
 	if n := f.me.Energy(Microwave); n != 2 {
 		t.Fatalf("energy %d, want 2", n)
 	}

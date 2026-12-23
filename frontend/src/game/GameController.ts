@@ -131,6 +131,14 @@ export class GameController {
     this.scene.syncPlayers()
   }
 
+  async bet(stake: number) {
+    try {
+      await api.bet(stake)
+    } catch (e) {
+      this.handleError(e)
+    }
+  }
+
   useEnergy(id: EnergyId) {
     if (id !== 'xray') {
       void this.spend(id)
@@ -193,8 +201,8 @@ export class GameController {
   /** 내가 움직이지 않았는데 가진 것이나 업적이 바뀌었을 때 다시 맞춘다. 예: 다른 플레이어가 내 빛나는 블록을 옮겼다. */
   private async refreshItems() {
     try {
-      const { energy, glowing, newAchievements } = await api.me()
-      if (this.me) this.setMe({ ...this.me, energy, glowing, newAchievements, thermalMs: Math.max(0, this.hud.thermalUntil - performance.now()) })
+      const { crystals, colorMovesLeft, energy, glowing, newAchievements } = await api.me()
+      if (this.me) this.setMe({ ...this.me, crystals, colorMovesLeft, energy, glowing, newAchievements, thermalMs: Math.max(0, this.hud.thermalUntil - performance.now()) })
     } catch {
       // 다음 이동 응답에서 맞춰진다
     }
@@ -414,6 +422,7 @@ export class GameController {
 
   private applyZone(state: ZoneEventState | null, id: number) {
     this.zoneEventId = id
+    const before = this.hud.zoneEvent
     const over = state?.phase === 'ended' || state?.phase === 'cancelled'
     this.store.eventCrystals.clear()
     for (const c of state?.crystals ?? []) this.store.eventCrystals.add(pointKey(c.x, c.y))
@@ -423,8 +432,9 @@ export class GameController {
     this.scene.syncCrystals()
     window.clearTimeout(this.zoneTimer)
     if (over) this.zoneTimer = window.setTimeout(() => this.updateHud({ zoneEvent: null }), RESULT_MS)
-    // 내가 연 이벤트가 취소되면 에너지가 돌아오고, 참가하면 업적을 달성한다
-    if (state?.phase === 'cancelled' || (state?.phase === 'running' && takingPart)) void this.refreshItems()
+    // 단계가 넘어가거나 협동에 성공하면 에너지·횟수·결정·업적이 바뀔 수 있다
+    const advanced = state?.id !== before?.id || state?.phase !== before?.phase || state?.round !== before?.round
+    if (advanced && (takingPart || state?.phase === 'cancelled')) void this.refreshItems()
     this.updateHud({ zoneEvent: zone })
   }
 
@@ -480,7 +490,8 @@ export class GameController {
       await new Promise<void>((resolve) => this.scene.animateMove(result.me.id, result.from, result.to, resolve))
       this.scene.syncCrystals()
       this.scene.syncPlayers()
-      void this.ensureChunksAround(result.to)
+      if (result.warp) this.scene.teleport(result.me.id, result.to, result.warp)
+      void this.ensureChunksAround(result.me)
     } catch (e) {
       this.handleError(e)
     }

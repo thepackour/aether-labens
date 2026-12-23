@@ -225,10 +225,12 @@ func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point
 	if _, taken := s.Players.OnlineAt(to); taken || s.World.TypeAt(to).Solid() {
 		return nil, apperr.New(apperr.TargetBlocked)
 	}
-	if s.Events.Fenced(p, to) {
+	if !s.Events.CanXRay(p) {
+		return nil, apperr.New(apperr.EventNoXRay)
+	}
+	if s.Events.Fenced(p, p.Position(), to) {
 		return nil, apperr.New(apperr.EventFence)
 	}
-	from := p.Position()
 	collected := []world.Point{}
 	if s.Crystals.Take(to) {
 		collected = append(collected, to)
@@ -237,13 +239,7 @@ func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point
 	p.CollectCrystals(len(collected))
 	p.UseXRay(today)
 	p.Unlock(player.QuantumLeap)
-	p.MoveTo(to)
-	s.Players.Reindex(p, &from)
-	s.Broadcaster.Publish(realtime.PlayerTeleported, struct {
-		player.Response
-		From      world.Point   `json:"from"`
-		Collected []world.Point `json:"collected"`
-	}{player.ToResponse(p), from, collected}, from, to)
+	s.PlayerSvc.Relocate(p, to, collected)
 	return collected, nil
 }
 

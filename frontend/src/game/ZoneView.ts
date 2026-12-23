@@ -27,6 +27,7 @@ export class ZoneView {
   private area = new Graphics()
   private border = new Graphics()
   private waves: Graphics[]
+  private targets: Graphics[]
   private side: number
 
   constructor(private readonly event: ZoneEvent, tile: number) {
@@ -37,7 +38,7 @@ export class ZoneView {
       .rect(0, 0, side, side)
       .fill({ color: Palette.zone, alpha: 0.07 })
       // 진행 중에는 참가자를 막는 벽이라 또렷하게 그린다
-      .stroke(event.phase === 'running' ? { width: 3, color: Palette.zone, alpha: 0.7 } : { width: 2, color: Palette.zone, alpha: 0.3 })
+      .stroke(event.phase !== 'gathering' ? { width: 3, color: Palette.zone, alpha: 0.7 } : { width: 2, color: Palette.zone, alpha: 0.3 })
     this.waves = [0, 1, 2].map(() =>
       new Graphics()
         .rect(-side / 2, -side / 2, side, side)
@@ -48,7 +49,20 @@ export class ZoneView {
       w.blendMode = 'add'
       w.visible = event.phase === 'gathering'
     }
-    this.root.addChild(this.area, ...this.waves, this.border)
+    this.targets = event.targets.map((target) => {
+      const g = new Graphics()
+      const r = tile * 0.4
+      // 누군가 멈춰 있는 발판은 채워서 그린다
+      if (target.held) g.roundRect(-r, -r, r * 2, r * 2, tile * 0.16).fill({ color: Palette.target, alpha: 0.55 })
+      g.roundRect(-r, -r, r * 2, r * 2, tile * 0.16)
+        .fill({ color: Palette.target, alpha: 0.16 })
+        .stroke({ width: 3, color: Palette.target })
+        .circle(0, 0, tile * 0.13)
+        .fill({ color: Palette.target })
+      g.position.set((target.x - event.x + 0.5) * tile, (target.y - event.y + 0.5) * tile)
+      return g
+    })
+    this.root.addChild(this.area, ...this.waves, this.border, ...this.targets)
   }
 
   /** t 는 연출용 시간, now 는 performance.now */
@@ -60,6 +74,7 @@ export class ZoneView {
       this.border.poly(line, false).stroke({ width: 12, color: Palette.zone, alpha: 0.2 })
       this.border.poly(line, false).stroke({ width: 4, color: Palette.zone })
     }
+    for (const g of this.targets) g.scale.set(1 + 0.08 * Math.sin(t / 260))
     if (this.event.phase !== 'gathering') return
     this.waves.forEach((w, i) => {
       const k = (t / 4200 + i / this.waves.length) % 1

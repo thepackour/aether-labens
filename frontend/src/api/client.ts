@@ -54,6 +54,8 @@ export const api = {
   chunk: (cx: number, cy: number) => request<ChunkData>('GET', `/api/world/chunks/${cx}/${cy}`),
   /** 지금 열린 구역 이벤트 */
   zoneEvent: () => request<{ event: ZoneEventState | null; lastEventId: number }>('GET', '/api/event'),
+  /** 베팅 이벤트에 걸 블록 이동 횟수를 정한다. */
+  bet: (stake: number) => request<unknown>('POST', '/api/event/bet', { stake }),
   createPlayer: (name: string) => request<MyPlayer>('POST', '/api/players', { name }),
   me: () => request<MyPlayer>('GET', '/api/players/me'),
   authConfig: () => request<{ googleClientId: string }>('GET', '/api/auth/config'),

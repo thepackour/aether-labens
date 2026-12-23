@@ -1,6 +1,7 @@
 package event
 
 import (
+	"cmp"
 	"math/rand/v2"
 	"time"
 
@@ -18,7 +19,15 @@ const (
 	crystalsMax       = 120
 )
 
-func (s *Service) startCrystals() {
+func moreCrystals(a, b Entry) int { return cmp.Compare(b.Count, a.Count) }
+
+func (s *Service) finishCrystals() {
+	for _, x := range s.now.entries {
+		x.Reward = x.Count // 주울 때 이미 받았다
+	}
+}
+
+func (s *Service) startCrystals() bool {
 	e := s.now
 	var free []world.Point
 	for y := e.origin.Y; y < e.origin.Y+ZoneSize; y++ {
@@ -34,6 +43,7 @@ func (s *Service) startCrystals() {
 	for _, pt := range free[:n] {
 		e.crystals[pt] = struct{}{}
 	}
+	return true
 }
 
 // HasCrystal 은 그 칸에 이벤트 결정이 있는지다.

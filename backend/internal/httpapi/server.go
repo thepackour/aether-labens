@@ -52,6 +52,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/world", s.worldInfo)
 	mux.HandleFunc("GET /api/world/chunks/{cx}/{cy}", s.chunk)
 	mux.HandleFunc("GET /api/event", s.zoneEvent)
+	mux.HandleFunc("POST /api/event/bet", s.authed(s.bet))
 	mux.HandleFunc("POST /api/players", s.createPlayer)
 	mux.HandleFunc("GET /api/players/me", s.authed(s.me))
 	mux.HandleFunc("GET /api/auth/config", s.authConfig)
@@ -146,6 +147,20 @@ func (s *Server) zoneEvent(w http.ResponseWriter, r *http.Request) {
 		Event       *event.State `json:"event"`
 		LastEventID int64        `json:"lastEventId"`
 	}{state, lastEventID})
+}
+
+func (s *Server) bet(w http.ResponseWriter, r *http.Request, p *player.Player) {
+	var req struct {
+		Stake int `json:"stake"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.Events.Bet(p, req.Stake); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
 }
 
 func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request) {

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { MyPlayer } from '../api/types'
-import { kindName, wayTo, type ZoneEvent } from '../game/zoneEvent'
+import { kindName, kindRule, resultOf, rewardText, wayTo, wayToTarget, type ZoneEvent } from '../game/zoneEvent'
 
-/** 구역 이벤트 안내: 남은 시간, 모인 사람, 구역으로 가는 방향, 순위. */
+/** 구역 이벤트 안내: 남은 시간, 규칙, 구역이나 목표로 가는 방향, 베팅, 순위와 보상. */
 const props = defineProps<{ event: ZoneEvent; me: MyPlayer }>()
+const emit = defineEmits<{ bet: [stake: number] }>()
 
 const RANKS = 3
 
@@ -14,54 +15,85 @@ onMounted(() => (clock = window.setInterval(() => (now.value = performance.now()
 onBeforeUnmount(() => window.clearInterval(clock))
 
 const seconds = computed(() => Math.max(0, Math.ceil((props.event.endsAt - now.value) / 1000)))
-const way = computed(() => wayTo(props.event, props.me))
-const myRank = computed(() => props.event.players.findIndex((p) => p.id === props.me.id))
+const status = computed(() => {
+  switch (props.event.phase) {
+    case 'gathering': return `${seconds.value}초 후 시작`
+    case 'betting': return `베팅 마감까지 ${seconds.value}초`
+    case 'running': return `${seconds.value}초 남음`
+    case 'ended': return '종료'
+    default: return '취소'
+  }
+})
+const mine = computed(() => props.event.players.find((p) => p.id === props.me.id))
+/** 모으는 동안과 구역 밖에서는 구역으로, 진행 중에는 목표 칸으로 가는 방향 */
+const way = computed(() => {
+  const { event, me } = props
+  if (event.phase !== 'gathering' && !mine.value) return null
+  const zone = wayTo(event, me)
+  if (zone) return { ...zone, to: '구역' }
+  const target = event.phase === 'running' && !mine.value?.done ? wayToTarget(event, me) : null
+  return target && { ...target, to: event.kind === 'coop' ? '발판' : '목표' }
+})
 const ranking = computed(() =>
-  props.event.players
-    .map((p, i) => ({ ...p, rank: i + 1 }))
-    .filter((p, i) => i < RANKS || p.id === props.me.id),
+  props.event.kind === 'coop'
+    ? [] // 모두 같은 보상을 받아 순위가 없다
+    : props.event.players
+        .map((p, i) => ({ ...p, rank: i + 1 }))
+        .filter((p, i) => i < RANKS || p.id === props.me.id),
 )
+const reward = computed(() => mine.value && rewardText(props.event.kind, mine.value))
+
+/** 서버가 알려 주기 전에도 누른 만큼 바로 보이게 따로 든다 */
+const stake = ref(mine.value?.stake ?? 0)
+const maxStake = computed(() => Math.min(props.event.maxStake, props.me.colorMovesLeft))
+function changeStake(by: number) {
+  stake.value += by
+  emit('bet', stake.value)
+}
 </script>
 
 <template>
   <div class="event">
     <div class="title">
       <b>{{ kindName(event.kind) }}</b>
-      <span v-if="event.phase === 'gathering'">{{ seconds }}초 후 시작</span>
-      <span v-else-if="event.phase === 'running'">{{ seconds }}초 남음</span>
-      <span v-else-if="event.phase === 'ended'">종료</span>
-      <span v-else>취소</span>
+      <span>{{ status }}</span>
     </div>
 
-    <div v-if="event.phase === 'gathering'" class="line">
-      <span>모인 사람 {{ event.gathered }}명</span>
-      <span v-if="way" class="way">
-        <svg width="14" height="14" viewBox="-7 -7 14 14" :style="{ transform: `rotate(${way.angle}deg)` }" aria-hidden="true">
-          <path d="M-5 0H5M1 -4L5 0L1 4" />
-        </svg>
-        구역까지 {{ way.distance }}칸
-      </span>
-      <span v-else class="in">구역 안</span>
-    </div>
-    <div v-else-if="event.phase === 'cancelled'" class="line">모인 사람이 없다.</div>
-    <template v-else>
-      <div v-if="event.phase === 'running' && myRank < 0" class="line">모인 사람끼리 진행 중</div>
-      <div v-else-if="event.phase === 'running' && way" class="line">
-      <span class="way">
-        <svg width="14" height="14" viewBox="-7 -7 14 14" :style="{ transform: `rotate(${way.angle}deg)` }" aria-hidden="true">
-          <path d="M-5 0H5M1 -4L5 0L1 4" />
-        </svg>
-        구역까지 {{ way.distance }}칸
-      </span>
+    <template v-if="event.phase === 'gathering'">
+      <div class="line">{{ kindRule(event.kind) }}</div>
+      <div class="line">
+        <span>모인 사람 {{ event.gathered }}명<template v-if="event.minPlayers > 1"> ({{ event.minPlayers }}명부터)</template></span>
+        <span v-if="!way" class="in">구역 안</span>
       </div>
-      <ol>
-        <li v-for="p in ranking" :key="p.id" :class="{ mine: p.id === me.id }">
-          <span>{{ p.rank }}</span>
-          <span class="name">{{ p.name }}</span>
-          <b>{{ p.count }}</b>
-        </li>
-      </ol>
     </template>
+    <div v-else-if="event.phase === 'cancelled'" class="line">
+      {{ event.players.length ? '베팅한 사람이 모자라다.' : '모인 사람이 없다.' }}
+    </div>
+    <div v-else-if="event.phase !== 'ended' && !mine" class="line">모인 사람끼리 진행 중</div>
+    <div v-else-if="event.phase === 'betting'" class="line stake">
+      <span>블록 이동</span>
+      <button aria-label="줄이기" :disabled="stake <= 0" @click="changeStake(-1)">−</button>
+      <b>{{ stake }}회</b>
+      <button aria-label="늘리기" :disabled="stake >= maxStake" @click="changeStake(1)">+</button>
+    </div>
+
+    <div v-if="way" class="line way">
+      <svg width="14" height="14" viewBox="-7 -7 14 14" :style="{ transform: `rotate(${way.angle}deg)` }" aria-hidden="true">
+        <path d="M-5 0H5M1 -4L5 0L1 4" />
+      </svg>
+      {{ way.to }}까지 {{ way.distance }}칸
+    </div>
+    <div v-if="event.kind === 'coop' && (event.phase === 'running' || event.phase === 'ended')" class="line">
+      성공 {{ event.round }} / {{ event.rounds }}
+    </div>
+    <ol v-if="event.phase !== 'cancelled' && ranking.length">
+      <li v-for="p in ranking" :key="p.id" :class="{ mine: p.id === me.id }">
+        <span>{{ p.rank }}</span>
+        <span class="name">{{ p.name }}</span>
+        <b>{{ resultOf(event.kind, p) }}</b>
+      </li>
+    </ol>
+    <div v-if="reward" class="line reward">{{ reward }}</div>
   </div>
 </template>
 
@@ -108,8 +140,31 @@ const ranking = computed(() =>
   overflow: visible;
   filter: drop-shadow(0 0 2px var(--bg)) drop-shadow(0 0 3px var(--bg));
 }
-.in {
+.in,
+.reward {
   color: #ff9a4a;
+}
+.stake {
+  align-items: center;
+  color: var(--text);
+}
+/* 글자는 작아도 누르기 쉽게 자리를 넓게 잡는다 */
+.stake button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #ff9a4a;
+  font: inherit;
+  font-size: 18px;
+  text-shadow: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.stake button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 ol {
   margin: 0;
@@ -118,7 +173,8 @@ ol {
 }
 li {
   display: grid;
-  grid-template-columns: 1.5em minmax(0, 10em) 2.5em;
+  grid-template-columns: 1.5em minmax(0, 10em) auto;
+  column-gap: 6px;
   color: var(--float-muted);
 }
 li b {

@@ -107,11 +107,11 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	a.PlayerSvc = &player.Service{Players: a.Players, World: a.World, Crystals: a.Crystals, Queue: a.Queue,
 		Broadcaster: a.Broadcaster, Location: cfg.Location, DailyMoves: cfg.DailyColorMoves,
 		ViewRadius: cfg.ViewRadius}
-	a.Events = &event.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, Queue: a.Queue,
+	a.Events = &event.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc, Only: cfg.EventKind, Queue: a.Queue,
 		Broadcaster: a.Broadcaster}
 	a.CrystalSvc = &crystal.Service{Field: a.Crystals, World: a.World, Queue: a.Queue, Broadcaster: a.Broadcaster,
 		Location: cfg.Location, PerCell: crystalsPerCell(cfg),
-		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok || a.Events.HasCrystal(p) }}
+		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok || a.Events.Reserved(p) }}
 	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Events: a.Events, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
 
@@ -173,8 +173,8 @@ func (a *App) Close() {
 	a.stopOnce.Do(func() {
 		close(a.stop)
 		a.wg.Wait()
-		// 모으던 이벤트는 다시 켜면 사라지므로, 쓴 에너지를 돌려주고 저장한다
-		_ = a.Queue.Run(func() error { a.Events.Cancel(); return nil })
+		// 이벤트는 다시 켜면 사라지므로, 쓴 에너지나 건 횟수를 돌려주고 저장한다
+		_ = a.Queue.Run(func() error { a.Events.Close(); return nil })
 		if a.Snapshotter != nil {
 			if n, err := a.Snapshotter.Flush(); err != nil {
 				slog.Error("종료 전 저장 실패", "err", err)

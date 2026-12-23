@@ -19,6 +19,7 @@ type Config struct {
 	ViewRadius       int
 	DailyColorMoves  int
 	DailyCrystals    int
+	EventKind        string // 비어 있지 않으면 이 종류의 구역 이벤트만 열린다(로컬 확인용)
 	Location         *time.Location
 	AllowedOrigins   []string
 	SnapshotInterval time.Duration
@@ -48,6 +49,7 @@ func Load() Config {
 		ViewRadius:       10,
 		DailyColorMoves:  envInt("GAME_DAILY_COLOR_MOVES", 10),
 		DailyCrystals:    envInt("GAME_DAILY_CRYSTALS", 150),
+		EventKind:        strings.TrimSpace(os.Getenv("GAME_EVENT_KIND")),
 		Location:         loc,
 		AllowedOrigins:   splitList(os.Getenv("GAME_ALLOWED_ORIGINS")),
 		SnapshotInterval: time.Duration(envInt("GAME_SNAPSHOT_INTERVAL_MS", 3000)) * time.Millisecond,

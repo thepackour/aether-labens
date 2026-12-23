@@ -5,7 +5,6 @@
 package event
 
 import (
-	"cmp"
 	"log/slog"
 	"math/rand/v2"
 	"slices"
@@ -36,27 +35,54 @@ type Phase string
 
 const (
 	Gathering Phase = "gathering"
+	Betting   Phase = "betting" // 참가자가 정해진 뒤, 시작하기 전에 횟수를 거는 시간
 	Running   Phase = "running"
 	Ended     Phase = "ended"
 	Cancelled Phase = "cancelled"
 )
 
-// kind 는 이벤트 한 종류다. 새 종류는 kinds 에 더하면 랜덤으로 뽑힌다.
+// kind 는 이벤트 한 종류다. 새 종류는 kinds 에 더하면 랜덤으로 뽑힌다. 필요 없는 함수는 비워 둔다.
 type kind struct {
-	id       string // 프론트의 game/zoneEvent.ts 와 맞춘다
-	duration time.Duration
-	start    func(*Service)
+	id         string // 프론트의 game/zoneEvent.ts 와 맞춘다
+	minPlayers int
+	duration   time.Duration
+	// start 는 목표나 결정을 놓는다. 이 구역에서는 할 수 없으면 false 를 돌려준다.
+	start func(*Service) bool
+	// moved 는 p 가 한 번 움직인 뒤에 부른다. p 를 다른 칸으로 옮겨야 하면 그 칸을 돌려준다.
+	moved func(*Service, *player.Player) *world.Point
+	tick  func(*Service)
+	// finish 는 끝날 때 보상을 준다.
+	finish func(*Service)
+	// less 는 순위를 정한다. 비워 두면 참가한 순서다.
+	less func(a, b Entry) int
+	// xray 는 진행하는 동안 참가자가 X선으로 순간이동할 수 있는지다.
+	xray bool
 }
 
-var kinds = []kind{
-	{id: "crystals", duration: crystalTime, start: (*Service).startCrystals},
+var kinds []kind
+
+func init() {
+	// 함수들이 kinds 를 다시 쓰는 순환을 피하려고 init 에서 채운다
+	kinds = []kind{
+		{id: "crystals", minPlayers: 1, duration: crystalTime, start: (*Service).startCrystals, finish: (*Service).finishCrystals, less: moreCrystals, xray: true},
+		{id: "path", minPlayers: 1, duration: pathTime, start: (*Service).startPath, moved: (*Service).movedPath, finish: (*Service).finishPath, less: betterPath},
+		{id: "bet", minPlayers: 2, duration: raceTime, start: (*Service).startBet, moved: (*Service).movedBet, finish: (*Service).finishBet, less: betterBet},
+		{id: "coop", minPlayers: 2, duration: coopTime, start: (*Service).startCoop, moved: (*Service).movedCoop, tick: (*Service).tickCoop},
+	}
 }
 
 // Entry 는 참가자 한 명의 성적이다.
 type Entry struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
-	Count int    `json:"count"`
+	Count int    `json:"count"` // 주운 결정 수나 이동 수
+	Par   int    `json:"par"`   // 최적 경로: 시작한 자리에서의 최단 이동 수
+	Done  bool   `json:"done"`  // 목표 칸에 멈췄는지
+	Stake int    `json:"stake"` // 베팅: 건 블록 이동 횟수
+	// Reward 는 받은 보상이다. 베팅은 블록 이동 횟수, 나머지는 에테르 결정이다.
+	Reward int `json:"reward"`
+
+	order int // 목표 칸에 멈춘 순서
 }
 
 // State 는 모두에게 보내는 이벤트의 모습이다.
@@ -73,6 +99,17 @@ type State struct {
 	Gathered int           `json:"gathered"` // 모으는 동안 구역 안에 있는 사람 수
 	Players  []Entry       `json:"players"`  // 시작할 때 정해진 참가자. 성적순
 	Crystals []world.Point `json:"crystals"` // 아직 남은 이벤트 결정
+	Targets  []Target      `json:"targets"`  // 멈춰야 하는 칸
+	Round    int           `json:"round"`    // 협동: 지금까지 성공한 횟수
+	Rounds   int           `json:"rounds"`
+	// MinPlayers 보다 적게 모이면 혼자서도 할 수 있는 다른 이벤트로 바뀐다.
+	MinPlayers int `json:"minPlayers"`
+	MaxStake   int `json:"maxStake"`
+}
+
+type Target struct {
+	world.Point
+	Held bool `json:"held"` // 참가자가 멈춰 있는지
 }
 
 type current struct {
@@ -85,6 +122,9 @@ type current struct {
 	gathered int
 	entries  []*Entry
 	crystals map[world.Point]struct{}
+	targets  []world.Point
+	held     int // 마지막으로 알린, 참가자가 멈춰 있는 목표 칸 수
+	round    int
 	onCancel func()
 }
 
@@ -93,8 +133,12 @@ type Service struct {
 	World       *world.World
 	Crystals    *crystal.Field
 	Players     *player.Repository
+	PlayerSvc   *player.Service
 	Queue       *world.Queue
 	Broadcaster *realtime.Broadcaster
+
+	// Only 가 비어 있지 않으면 그 종류만 열린다. 테스트와 로컬 확인에 쓴다.
+	Only string
 
 	lastID   int64
 	nextAuto time.Time // 다음에 저절로 열 때
@@ -112,7 +156,7 @@ func (s *Service) open(at world.Point, now time.Time, onCancel func()) error {
 	}
 	s.lastID++
 	s.now = &current{
-		id: s.lastID, kind: kinds[rand.IntN(len(kinds))], phase: Gathering,
+		id: s.lastID, kind: s.pick(), phase: Gathering,
 		origin: world.Point{
 			X: max(0, min(at.X-ZoneSize/2, s.World.Width()-ZoneSize)),
 			Y: max(0, min(at.Y-ZoneSize/2, s.World.Height()-ZoneSize)),
@@ -123,6 +167,15 @@ func (s *Service) open(at world.Point, now time.Time, onCancel func()) error {
 	s.now.gathered = len(s.inside())
 	s.publish()
 	return nil
+}
+
+func (s *Service) pick() kind {
+	for _, k := range kinds {
+		if k.id == s.Only {
+			return k
+		}
+	}
+	return kinds[rand.IntN(len(kinds))]
 }
 
 // Run 은 stop 이 닫힐 때까지 이벤트의 시간을 흘려보낸다.
@@ -152,6 +205,10 @@ func (s *Service) Tick(now time.Time) {
 	switch {
 	case e.phase == Running && due:
 		s.finish(Ended)
+	case e.phase == Running && e.kind.tick != nil:
+		e.kind.tick(s)
+	case e.phase == Betting && due:
+		s.startRace(now)
 	case e.phase == Gathering && due:
 		s.begin(now)
 	case e.phase == Gathering:
@@ -180,23 +237,53 @@ func (s *Service) begin(now time.Time) {
 	players := s.inside()
 	e.gathered = len(players)
 	if len(players) < MinPlayers {
-		s.Cancel()
+		s.cancel()
 		return
 	}
 	for _, p := range players {
 		e.entries = append(e.entries, &Entry{ID: p.ID, Name: p.Name})
 		p.Unlock(player.Interference)
 	}
-	e.phase, e.total, e.deadline = Running, e.kind.duration, now.Add(e.kind.duration)
-	e.kind.start(s)
+	if len(players) < e.kind.minPlayers || !e.kind.start(s) {
+		s.fallback()
+	}
+	if e.phase == Gathering {
+		s.enter(Running, now, e.kind.duration)
+	} else {
+		s.enter(e.phase, now, bettingTime)
+	}
 	s.publish()
 }
 
-// Cancel 은 아직 시작하지 않은 이벤트를 없던 일로 한다.
-func (s *Service) Cancel() {
-	if s.now == nil || s.now.phase != Gathering {
-		return
+// fallback 은 뽑힌 종류를 할 수 없을 때, 할 수 있는 다른 종류로 바꾼다. 결정 이벤트는 언제나 할 수 있다.
+func (s *Service) fallback() {
+	e := s.now
+	for _, i := range rand.Perm(len(kinds)) {
+		if k := kinds[i]; k.id != e.kind.id && k.id != "crystals" && k.minPlayers <= len(e.entries) && k.start(s) {
+			e.kind = k
+			return
+		}
 	}
+	e.kind = kinds[0]
+	e.kind.start(s)
+}
+
+func (s *Service) enter(phase Phase, now time.Time, d time.Duration) {
+	s.now.phase, s.now.total, s.now.deadline = phase, d, now.Add(d)
+}
+
+// Close 는 서버가 내려갈 때 부른다. 시작 전이면 취소하고, 진행 중이면 지금까지의 성적으로 끝낸다.
+func (s *Service) Close() {
+	switch {
+	case s.now == nil:
+	case s.now.phase == Running:
+		s.finish(Ended)
+	default:
+		s.cancel()
+	}
+}
+
+func (s *Service) cancel() {
 	if s.now.onCancel != nil {
 		s.now.onCancel()
 	}
@@ -204,8 +291,12 @@ func (s *Service) Cancel() {
 }
 
 func (s *Service) finish(phase Phase) {
+	if phase == Ended && s.now.kind.finish != nil {
+		s.now.kind.finish(s)
+	}
 	s.now.phase = phase
 	clear(s.now.crystals)
+	s.now.targets = nil
 	s.publish()
 	s.now = nil
 }
@@ -224,11 +315,42 @@ func (e *current) contains(pt world.Point) bool {
 	return pt.X >= e.origin.X && pt.Y >= e.origin.Y && pt.X < e.origin.X+ZoneSize && pt.Y < e.origin.Y+ZoneSize
 }
 
-// Fenced 는 p 가 to 로 가면 구역을 벗어나는지다. 진행하는 동안 참가자는 구역 밖으로 나가지 못한다.
-// 다시 접속하면서 구역 밖에 놓인 참가자는 막지 않아, 스스로 돌아올 수 있다.
-func (s *Service) Fenced(p *player.Player, to world.Point) bool {
+// started 는 참가자가 정해져서 구역이 막혀 있는지다.
+func (e *current) started() bool { return e.phase == Betting || e.phase == Running }
+
+// Fenced 는 from 에서 to 로 갈 때 구역 테두리에 막히는지다. 참가자는 나가지 못하고, 나머지 사람은 들어오지 못한다.
+// 다시 접속하면서 테두리 반대쪽에 놓인 사람은 제자리로 갈 수 있다. p 가 nil 이면 블록이고, 어느 쪽으로도 넘지 못한다.
+func (s *Service) Fenced(p *player.Player, from, to world.Point) bool {
 	e := s.now
-	return e != nil && e.phase == Running && e.entry(p.ID) != nil && e.contains(p.Position()) && !e.contains(to)
+	if e == nil || !e.started() || e.contains(from) == e.contains(to) {
+		return false
+	}
+	return p == nil || (e.entry(p.ID) != nil) == e.contains(from)
+}
+
+// CanMoveBlock 은 p 가 at 의 색상 블록을 움직여도 되는지다. 진행하는 동안 구역 안의 블록은 참가자만 움직인다.
+func (s *Service) CanMoveBlock(p *player.Player, at world.Point) bool {
+	e := s.now
+	return e == nil || !e.started() || !e.contains(at) || e.entry(p.ID) != nil
+}
+
+// CanXRay 는 p 가 X선으로 순간이동해도 되는지다. 목표 칸에 멈추는 이벤트에서는 참가자가 쓸 수 없다.
+func (s *Service) CanXRay(p *player.Player) bool {
+	e := s.now
+	return e == nil || !e.started() || e.kind.xray || e.entry(p.ID) == nil
+}
+
+// Moved 는 p 가 움직인 뒤에 부른다. 목표 칸을 비우려고 p 를 옮겨야 하면 그 칸을 돌려준다.
+func (s *Service) Moved(p *player.Player) *world.Point {
+	if e := s.now; e != nil && e.phase == Running && e.kind.moved != nil {
+		return e.kind.moved(s, p)
+	}
+	return nil
+}
+
+// Reserved 는 이벤트 결정이나 목표 칸이 있어 다른 것을 놓으면 안 되는 칸인지다.
+func (s *Service) Reserved(pt world.Point) bool {
+	return s.HasCrystal(pt) || s.now != nil && slices.Contains(s.now.targets, pt)
 }
 
 func (e *current) entry(id string) *Entry {
@@ -259,11 +381,18 @@ func (s *Service) state() State {
 	e := s.now
 	st := State{ID: e.id, Kind: e.kind.id, Phase: e.phase, X: e.origin.X, Y: e.origin.Y, Size: ZoneSize,
 		LeftMs: max(0, time.Until(e.deadline).Milliseconds()), TotalMs: e.total.Milliseconds(),
-		Gathered: e.gathered, Players: make([]Entry, 0, len(e.entries)), Crystals: make([]world.Point, 0, len(e.crystals))}
+		Gathered: e.gathered, Players: make([]Entry, 0, len(e.entries)), Crystals: make([]world.Point, 0, len(e.crystals)),
+		Targets: make([]Target, 0, len(e.targets)), Round: e.round, Rounds: coopRounds,
+		MinPlayers: e.kind.minPlayers, MaxStake: maxStake}
 	for _, x := range e.entries {
 		st.Players = append(st.Players, *x)
 	}
-	slices.SortStableFunc(st.Players, func(a, b Entry) int { return cmp.Compare(b.Count, a.Count) })
+	if e.kind.less != nil {
+		slices.SortStableFunc(st.Players, e.kind.less)
+	}
+	for _, pt := range e.targets {
+		st.Targets = append(st.Targets, Target{Point: pt, Held: s.holds(pt)})
+	}
 	for pt := range e.crystals {
 		st.Crystals = append(st.Crystals, pt)
 	}

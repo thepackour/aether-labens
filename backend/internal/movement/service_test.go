@@ -33,7 +33,7 @@ func newFixture(t *testing.T) *fixture {
 	field := crystal.NewField()
 	loc, _ := time.LoadLocation("Asia/Seoul")
 	psvc := &player.Service{Players: repo, World: w, Crystals: field, Queue: q, Broadcaster: b, Location: loc, DailyMoves: 2}
-	events := &event.Service{World: w, Crystals: field, Players: repo, Queue: q, Broadcaster: b}
+	events := &event.Service{Only: "crystals", PlayerSvc: psvc, World: w, Crystals: field, Players: repo, Queue: q, Broadcaster: b}
 	svc := &Service{World: w, Crystals: field, Events: events, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 2}
 	me := player.New("p1", player.HashToken("t"), "me", 0, world.Point{X: 40, Y: 40})
 	repo.Save(me)
@@ -302,8 +302,16 @@ func TestEventZoneHoldsParticipantsUntilItEnds(t *testing.T) {
 	if err != nil || r.To != pt(48, 40) || len(r.ChangedCells) != 0 {
 		t.Fatalf("got %+v %v", r, err)
 	}
-	if r, _ := f.svc.MovePlayer(outsider, right); r.To != pt(59, 41) {
+	if r, _ := f.svc.MovePlayer(outsider, right); r.To != pt(31, 41) {
 		t.Fatalf("outsider stopped at %v", r.To)
+	}
+	f.w.Set(pt(38, 35), world.NewCell(world.Color, 1))
+	if _, err := f.svc.MoveBlock(outsider, pt(38, 35), right); code(err) != "EVENT_BLOCK" {
+		t.Fatalf("outsider moved a block: %v", err)
+	}
+	f.w.Set(pt(48, 37), world.NewCell(world.Color, 1))
+	if r, err := f.svc.MoveBlock(f.me, pt(48, 37), right); err != nil || r.To != pt(48, 37) {
+		t.Fatalf("block left the zone: %+v %v", r, err)
 	}
 	f.svc.Events.Tick(start.Add(time.Hour))
 	if r, _ := f.svc.MovePlayer(f.me, down); r.To.Y <= 48 {
