@@ -40,8 +40,8 @@ const connectionLabel = computed(
           <span :style="{ width: `${progress}%` }" />
         </span>
       </div>
-      <div class="item">
-        <span class="crystal">결정</span>
+      <div class="item crystals" title="에테르 결정">
+        <span class="diamond" role="img" aria-label="에테르 결정" />
         <b>{{ state.me?.crystals ?? 0 }}</b>
       </div>
       <div class="item" title="오늘 남은 색상 블록 이동 횟수">
@@ -50,7 +50,7 @@ const connectionLabel = computed(
         <span class="muted">/ {{ state.world?.dailyColorMoves ?? '-' }}</span>
       </div>
       <div class="item muted">주변 {{ state.nearbyPlayers }}명</div>
-      <div class="item" :class="state.connection">{{ connectionLabel }}</div>
+      <div class="item connection" :class="state.connection">{{ connectionLabel }}</div>
       <div class="actions">
         <button v-if="canSave && state.me && !state.me.googleLinked" class="save" @click="$emit('save')">
           진행도 저장
@@ -72,15 +72,24 @@ const connectionLabel = computed(
 .hud {
   position: absolute;
   inset: 0;
+  isolation: isolate;
   pointer-events: none;
   padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   color: var(--text);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   text-shadow: var(--float-shadow);
+}
+/* 가장자리에 뜬 작은 글자가 블록에 묻히지 않게 화면 둘레만 살짝 어둡게 한다 */
+.hud::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse farthest-corner, transparent 55%, rgba(3, 1, 8, 0.6));
 }
 .top,
 .bottom {
@@ -94,8 +103,13 @@ const connectionLabel = computed(
   align-items: baseline;
   gap: 6px;
 }
-.atom {
+.atom,
+.crystals,
+.connection {
   align-items: center;
+}
+.atom,
+.crystals {
   gap: 8px;
 }
 .progress {
@@ -107,7 +121,7 @@ const connectionLabel = computed(
 .progress > span {
   display: block;
   height: 100%;
-  background: #7ff3ff;
+  background: #fff;
   transition: width 0.3s;
 }
 .actions {
@@ -147,8 +161,20 @@ button:focus-visible {
 .closed {
   color: #ff6b9a;
 }
-.crystal {
-  color: #c7a6ff;
+.diamond {
+  width: 8px;
+  height: 8px;
+  background: #c7a6ff;
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px #c7a6ff;
+}
+.connection::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg);
 }
 .block {
   color: #ff7fe2;
@@ -158,7 +184,7 @@ button:focus-visible {
   left: 50%;
   bottom: 64px;
   transform: translateX(-50%);
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
 }

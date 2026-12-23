@@ -95,12 +95,12 @@ function loadSaved() {
 }
 h2 {
   margin: 0 0 6px;
-  font-size: 18px;
+  font-size: 15px;
   color: #fff;
 }
 p {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.6;
   color: var(--text);
@@ -124,7 +124,7 @@ button {
   border: none;
   background: none;
   color: var(--text);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 700;
   text-shadow: inherit;
 }
