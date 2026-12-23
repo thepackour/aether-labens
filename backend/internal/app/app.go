@@ -11,6 +11,7 @@ import (
 	"github.com/thepackour/aether-labens/backend/internal/auth"
 	"github.com/thepackour/aether-labens/backend/internal/config"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/httpapi"
 	"github.com/thepackour/aether-labens/backend/internal/movement"
 	"github.com/thepackour/aether-labens/backend/internal/persistence"
@@ -31,6 +32,7 @@ type App struct {
 	CrystalSvc  *crystal.Service
 	Movement    *movement.Service
 	Shop        *shop.Service
+	Events      *event.Service
 	Store       *persistence.Store // DB_URL 이 없으면 nil (메모리만)
 	Snapshotter *persistence.Snapshotter
 
@@ -102,13 +104,15 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	a.PlayerSvc = &player.Service{Players: a.Players, World: a.World, Crystals: a.Crystals, Queue: a.Queue,
 		Broadcaster: a.Broadcaster, Location: cfg.Location, DailyMoves: cfg.DailyColorMoves,
 		ViewRadius: cfg.ViewRadius}
+	a.Events = &event.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, Queue: a.Queue,
+		Broadcaster: a.Broadcaster}
 	a.CrystalSvc = &crystal.Service{Field: a.Crystals, World: a.World, Queue: a.Queue, Broadcaster: a.Broadcaster,
 		Location: cfg.Location, Daily: cfg.DailyCrystals,
-		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok }}
-	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
+		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok || a.Events.HasCrystal(p) }}
+	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Events: a.Events, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
 
-	a.Shop = &shop.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
+	a.Shop = &shop.Service{World: a.World, Crystals: a.Crystals, Events: a.Events, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius}
 
 	if len(savedCrystals) == 0 {
@@ -129,10 +133,12 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	return a, nil
 }
 
-// Start 는 주기 저장과 매일 재화 뿌리기를 시작한다.
+// Start 는 주기 저장, 매일 재화 뿌리기, 구역 이벤트 진행을 시작한다.
 func (a *App) Start() {
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.CrystalSvc.RunDaily(a.stop) }()
+	a.wg.Add(1)
+	go func() { defer a.wg.Done(); a.Events.Run(a.stop) }()
 	if a.Snapshotter != nil {
 		a.wg.Add(1)
 		go func() { defer a.wg.Done(); a.Snapshotter.Run(a.Config.SnapshotInterval, a.stop) }()
@@ -141,7 +147,7 @@ func (a *App) Start() {
 
 func (a *App) Handler() http.Handler {
 	s := &httpapi.Server{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
-		Movement: a.Movement, Shop: a.Shop, Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: a.Config.ViewRadius,
+		Movement: a.Movement, Shop: a.Shop, Events: a.Events, Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: a.Config.ViewRadius,
 		DailyMoves: a.Config.DailyColorMoves, AllowedOrigins: a.Config.AllowedOrigins}
 	if a.Config.GoogleClientID != "" {
 		s.GoogleClientID = a.Config.GoogleClientID
@@ -157,6 +163,8 @@ func (a *App) Close() {
 	a.stopOnce.Do(func() {
 		close(a.stop)
 		a.wg.Wait()
+		// 모으던 이벤트는 다시 켜면 사라지므로, 쓴 에너지를 돌려주고 저장한다
+		_ = a.Queue.Run(func() error { a.Events.Cancel(); return nil })
 		if a.Snapshotter != nil {
 			if n, err := a.Snapshotter.Flush(); err != nil {
 				slog.Error("종료 전 저장 실패", "err", err)

@@ -7,6 +7,7 @@ import { GameController, type HudState } from '../game/GameController'
 import type { EnergyId } from '../shop/items'
 import CustomizeView from './CustomizeView.vue'
 import EnergyPicker from './EnergyPicker.vue'
+import EventPanel from './EventPanel.vue'
 import GameHud from './GameHud.vue'
 import SaveCard, { type SaveReason } from './SaveCard.vue'
 import ShopView from './ShopView.vue'
@@ -24,6 +25,7 @@ const hud = shallowRef<HudState>({
   message: null,
   aiming: false,
   thermalUntil: 0,
+  zoneEvent: null,
 })
 const failed = ref<string | null>(null)
 let controller: GameController | null = null
@@ -97,6 +99,9 @@ onBeforeUnmount(() => controller?.stop())
       @shop="panel = 'shop'"
       @customize="panel = 'customize'"
     />
+    <Transition name="slide">
+      <EventPanel v-if="hud.me && hud.zoneEvent" :key="hud.zoneEvent.id" :event="hud.zoneEvent" :me="hud.me" />
+    </Transition>
     <EnergyPicker
       v-if="hud.me"
       :energy="hud.me.energy"
@@ -107,6 +112,7 @@ onBeforeUnmount(() => controller?.stop())
     <Transition name="slide">
       <SaveCard
         v-if="saveCard"
+        :class="{ below: hud.zoneEvent }"
         :reason="saveCard"
         :client-id="googleClientId"
         :atom-symbol="atomOf(hud.me?.score ?? 0).symbol"
@@ -136,7 +142,7 @@ onBeforeUnmount(() => controller?.stop())
   position: absolute;
   inset: 0;
 }
-/* 저장 안내가 화면 오른쪽 밖에서 왼쪽으로 밀려 들어온다 */
+/* 이벤트와 저장 안내가 화면 오른쪽 밖에서 왼쪽으로 밀려 들어온다 */
 .slide-enter-active {
   transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s;
 }
@@ -152,6 +158,12 @@ onBeforeUnmount(() => controller?.stop())
   .slide-enter-from,
   .slide-leave-to {
     transform: none;
+  }
+}
+/* 이벤트 안내가 같은 자리에 떠 있으면 그 아래로 내린다 */
+@media (min-width: 481px) {
+  .below {
+    margin-top: 110px;
   }
 }
 .shop-enter-active,

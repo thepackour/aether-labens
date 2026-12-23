@@ -33,7 +33,7 @@ export const ITEMS: readonly ItemInfo[] = [
   },
   // 긴 파장부터 짧은 파장 순서
   energy('radio', '전파', '#ff5d6c', 1.5, '블록 이동 횟수를 5회 채운다. 최대 횟수는 넘지 않는다.'),
-  energy('microwave', '초단파', '#ff9a4a', 2.4, '지금 있는 자리에서 랜덤 이벤트가 일어난다.'),
+  energy('microwave', '초단파', '#ff9a4a', 2.4, '있는 자리에 이벤트를 연다. 1분 동안 모인 사람끼리 진행한다.'),
   energy('infrared', '적외선', '#ffd05a', 3.6, '1분 동안 색 블록을 밀면 멈출 자리가 열화상으로 보인다.'),
   energy('visible', '가시광선', '#7dff9b', 5.2, '입자와 궤도의 색, 주변 이펙트를 바꿀 때 쓴다.'),
   energy('ultraviolet', '자외선', '#4fd8ff', 7.4, '주변 색 블록 하나가 빛난다. 색 칸에 넣으면 2점을 얻는다.'),

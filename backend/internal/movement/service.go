@@ -3,6 +3,7 @@ package movement
 import (
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
 	"github.com/thepackour/aether-labens/backend/internal/world"
@@ -28,6 +29,7 @@ type MoveResponse struct {
 type Service struct {
 	World       *world.World
 	Crystals    *crystal.Field
+	Events      *event.Service
 	Players     *player.Repository
 	PlayerSvc   *player.Service
 	Queue       *world.Queue
@@ -50,6 +52,7 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 				collected = append(collected, pt)
 			}
 		}
+		collected = append(collected, s.Events.Collect(p, r.Passed...)...)
 		p.AddCrystals(len(collected))
 
 		from := r.Start
@@ -167,7 +170,7 @@ func (b board) Solid(p world.Point) bool {
 	return !b.s.World.InBounds(p) || b.s.World.TypeAt(p).Solid()
 }
 func (b board) Occupied(p world.Point) bool   { _, ok := b.s.Players.OnlineAt(p); return ok }
-func (b board) HasCrystal(p world.Point) bool { return b.s.Crystals.Has(p) }
+func (b board) HasCrystal(p world.Point) bool { return b.s.Crystals.Has(p) || b.s.Events.HasCrystal(p) }
 func (b board) Goal(p world.Point) (int, bool) {
 	c := b.s.World.Get(p)
 	return c.Value(), c.Type() == world.Goal

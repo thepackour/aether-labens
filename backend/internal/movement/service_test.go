@@ -7,6 +7,7 @@ import (
 
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
 	"github.com/thepackour/aether-labens/backend/internal/world"
@@ -32,7 +33,8 @@ func newFixture(t *testing.T) *fixture {
 	field := crystal.NewField()
 	loc, _ := time.LoadLocation("Asia/Seoul")
 	psvc := &player.Service{Players: repo, World: w, Crystals: field, Queue: q, Broadcaster: b, Location: loc, DailyMoves: 2}
-	svc := &Service{World: w, Crystals: field, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 2}
+	events := &event.Service{World: w, Crystals: field, Players: repo, Queue: q, Broadcaster: b}
+	svc := &Service{World: w, Crystals: field, Events: events, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 2}
 	me := player.New("p1", player.HashToken("t"), "me", 0, world.Point{X: 40, Y: 40})
 	repo.Save(me)
 	if err := psvc.Connect(me); err != nil {

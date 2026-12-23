@@ -6,6 +6,7 @@ import (
 
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
 	"github.com/thepackour/aether-labens/backend/internal/world"
@@ -41,6 +42,7 @@ type UseResponse struct {
 type Service struct {
 	World       *world.World
 	Crystals    *crystal.Field
+	Events      *event.Service
 	Players     *player.Repository
 	PlayerSvc   *player.Service
 	Queue       *world.Queue
@@ -130,6 +132,9 @@ func (s *Service) Use(p *player.Player, id string, target *world.Point) (UseResp
 			if !p.RefillColorMoves(s.PlayerSvc.Today(), radioRefill) {
 				err = apperr.New(apperr.MovesAlreadyFull)
 			}
+		case Microwave:
+			// 아무도 모이지 않아 취소되면 에너지를 돌려준다
+			err = s.Events.Open(p.Position(), func() { p.AddEnergy(Microwave, 1) })
 		case Infrared:
 			p.ExtendThermal(time.Now(), thermalTime)
 		case Ultraviolet:
@@ -187,8 +192,9 @@ func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point
 	collected := []world.Point{}
 	if s.Crystals.Take(to) {
 		collected = append(collected, to)
-		p.AddCrystals(1)
 	}
+	collected = append(collected, s.Events.Collect(p, to)...)
+	p.AddCrystals(len(collected))
 	p.UseXRay(today)
 	p.MoveTo(to)
 	s.Players.Reindex(p, &from)

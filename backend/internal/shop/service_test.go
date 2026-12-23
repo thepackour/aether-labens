@@ -7,6 +7,7 @@ import (
 
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/movement"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
@@ -14,13 +15,14 @@ import (
 )
 
 type fixture struct {
-	w     *world.World
-	field *crystal.Field
-	repo  *player.Repository
-	psvc  *player.Service
-	move  *movement.Service
-	svc   *Service
-	me    *player.Player
+	w      *world.World
+	field  *crystal.Field
+	repo   *player.Repository
+	psvc   *player.Service
+	move   *movement.Service
+	events *event.Service
+	svc    *Service
+	me     *player.Player
 }
 
 func pt(x, y int) world.Point { return world.Point{X: x, Y: y} }
@@ -33,9 +35,10 @@ func newFixture(t *testing.T) *fixture {
 	repo, field := player.NewRepository(), crystal.NewField()
 	psvc := &player.Service{Players: repo, World: w, Crystals: field, Queue: q, Broadcaster: b,
 		Location: time.UTC, DailyMoves: 6, ViewRadius: 10}
-	f := &fixture{w: w, field: field, repo: repo, psvc: psvc,
-		move: &movement.Service{World: w, Crystals: field, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 6},
-		svc:  &Service{World: w, Crystals: field, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10}}
+	events := &event.Service{World: w, Crystals: field, Players: repo, Queue: q, Broadcaster: b}
+	f := &fixture{events: events, w: w, field: field, repo: repo, psvc: psvc,
+		move: &movement.Service{World: w, Crystals: field, Events: events, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 6},
+		svc:  &Service{World: w, Crystals: field, Events: events, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10}}
 	f.me = f.join(t, "p1", pt(40, 40))
 	f.me.AddCrystals(1000)
 	return f
@@ -92,17 +95,13 @@ func TestElectronPriceGrowsAndStopsAtAtomicNumber(t *testing.T) {
 	}
 }
 
-func TestBuyRejectsPoorUnknownAndUnreleased(t *testing.T) {
+func TestBuyRejectsPoorAndUnknown(t *testing.T) {
 	f := newFixture(t)
 	f.me.AddCrystals(-901)
 	_, err := f.svc.Buy(f.me, Radio)
 	expect(t, err, apperr.NotEnoughCrystals)
 	_, err = f.svc.Buy(f.me, "sun")
 	expect(t, err, apperr.InvalidInput)
-	for _, id := range []string{Microwave} {
-		_, err = f.svc.Buy(f.me, id)
-		expect(t, err, apperr.NotOnSale)
-	}
 	if f.me.Crystals != 99 {
 		t.Fatalf("crystals %d", f.me.Crystals)
 	}
@@ -222,5 +221,22 @@ func TestXRayTeleportsTwiceADay(t *testing.T) {
 	expect(t, err, apperr.XRayLimit)
 	if f.me.Energy(XRay) != 1 {
 		t.Fatalf("실패하면 에너지를 쓰지 않아야 합니다: %d", f.me.Energy(XRay))
+	}
+}
+
+func TestMicrowaveOpensOneEventAndRefundsWhenCancelled(t *testing.T) {
+	f := newFixture(t)
+	f.me.AddEnergy(Microwave, 2)
+	if r := must[UseResponse](t)(f.svc.Use(f.me, Microwave, nil)); r.Me.Energy[Microwave] != 1 {
+		t.Fatalf("energy %v", r.Me.Energy)
+	}
+	if st, _, _ := f.events.Current(); st == nil || st.Phase != event.Gathering || st.Gathered != 1 {
+		t.Fatalf("state %+v", st)
+	}
+	_, err := f.svc.Use(f.me, Microwave, nil)
+	expect(t, err, apperr.EventInProgress)
+	f.events.Cancel()
+	if n := f.me.Energy(Microwave); n != 2 {
+		t.Fatalf("energy %d, want 2", n)
 	}
 }

@@ -32,6 +32,7 @@ var (
 	XRayLimit             = Code{"XRAY_LIMIT", http.StatusTooManyRequests, "X선 에너지는 하루에 2번만 쓸 수 있어요."}
 	TargetOutOfView       = Code{"TARGET_OUT_OF_VIEW", http.StatusBadRequest, "너무 멀어요. 더 가까운 칸을 골라 주세요."}
 	TargetBlocked         = Code{"TARGET_BLOCKED", http.StatusConflict, "막힌 칸이에요. 빈칸을 골라 주세요."}
+	EventInProgress       = Code{"EVENT_IN_PROGRESS", http.StatusConflict, "이미 다른 이벤트가 열려 있어요. 끝난 뒤에 쓸 수 있어요."}
 	WorldBusy             = Code{"WORLD_BUSY", http.StatusServiceUnavailable, "서버가 바쁩니다. 잠시 후 다시 시도하세요."}
 )
 

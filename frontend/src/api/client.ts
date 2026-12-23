@@ -1,4 +1,4 @@
-import type { ChunkData, Direction, Look, MoveResult, MyPlayer, Point, ShopData, UseResult, WorldInfo } from './types'
+import type { ChunkData, Direction, Look, MoveResult, MyPlayer, Point, ShopData, UseResult, WorldInfo, ZoneEventState } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const TOKEN_KEY = 'aether-labens.token'
@@ -52,6 +52,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   world: () => request<WorldInfo>('GET', '/api/world'),
   chunk: (cx: number, cy: number) => request<ChunkData>('GET', `/api/world/chunks/${cx}/${cy}`),
+  /** 지금 열린 구역 이벤트 */
+  zoneEvent: () => request<{ event: ZoneEventState | null; lastEventId: number }>('GET', '/api/event'),
   createPlayer: (name: string) => request<MyPlayer>('POST', '/api/players', { name }),
   me: () => request<MyPlayer>('GET', '/api/players/me'),
   authConfig: () => request<{ googleClientId: string }>('GET', '/api/auth/config'),

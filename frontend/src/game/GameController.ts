@@ -11,13 +11,19 @@ import type {
   PlayerTeleportedEvent,
   Point,
   WorldInfo,
+  ZoneCollectedEvent,
+  ZoneEventState,
 } from '../api/types'
 import { atomOf } from './atom'
 import { CellType, cellType, cellValue } from './cell'
-import { ChunkStore, chunkKey } from './ChunkStore'
+import { ChunkStore, chunkKey, pointKey } from './ChunkStore'
 import { GameScene } from './GameScene'
 import { bindInput } from './input'
 import type { EnergyId } from '../shop/items'
+import { toZoneEvent, withCount, type ZoneEvent } from './zoneEvent'
+
+/** 끝난 이벤트의 결과를 보여 주는 시간 */
+const RESULT_MS = 8000
 
 export interface HudState {
   me: MyPlayer | null
@@ -30,6 +36,8 @@ export interface HudState {
   aiming: boolean
   /** 열화상이 꺼지는 때(performance.now 기준). 꺼져 있으면 0 */
   thermalUntil: number
+  /** 열린 구역 이벤트. 끝난 뒤에도 결과를 잠시 남겨 둔다 */
+  zoneEvent: ZoneEvent | null
 }
 
 /**
@@ -57,7 +65,11 @@ export class GameController {
     message: null,
     aiming: false,
     thermalUntil: 0,
+    zoneEvent: null,
   }
+  /** 화면에 반영한 마지막 구역 이벤트의 SSE ID */
+  private zoneEventId = 0
+  private zoneTimer: number | undefined
   private paused = false
   private aiming = false
 
@@ -187,6 +199,7 @@ export class GameController {
     this.unbindInput?.()
     this.scene?.destroy()
     window.clearTimeout(this.messageTimer)
+    window.clearTimeout(this.zoneTimer)
   }
 
   // ------------------------------------------------------------ 동기화
@@ -205,6 +218,8 @@ export class GameController {
     this.scene.setViewRadius(this.me.viewRadius)
     this.scene.syncPlayers()
     this.setMe(this.me)
+    this.zoneEventId = 0 // 서버가 다시 켜졌으면 ID 도 처음부터 다시 시작한다
+    void this.refreshZone()
     await this.ensureChunksAround(this.me, true)
   }
 
@@ -332,8 +347,46 @@ export class GameController {
         }
         break
       }
+      case 'zone-event':
+        if (id > this.zoneEventId) this.applyZone(data as ZoneEventState, id)
+        break
+      case 'zone-collected': {
+        const e = data as ZoneCollectedEvent
+        const zone = this.hud.zoneEvent
+        if (!zone || id <= this.zoneEventId) return
+        this.zoneEventId = id
+        for (const c of e.collected) this.store.eventCrystals.delete(pointKey(c.x, c.y))
+        this.scene.syncCrystals()
+        this.updateHud({ zoneEvent: { ...zone, players: withCount(zone.players, e.by, e.count) } })
+        return
+      }
     }
     this.updateHud({})
+  }
+
+  /** 연결할 때마다 지금 열린 이벤트를 받는다. 끊긴 동안 밀린 알림은 남은 시간이 맞지 않는다. */
+  private async refreshZone() {
+    try {
+      const { event, lastEventId } = await api.zoneEvent()
+      if (lastEventId >= this.zoneEventId) this.applyZone(event, lastEventId)
+    } catch {
+      // 다음 zone-event 에서 맞춰진다
+    }
+  }
+
+  private applyZone(state: ZoneEventState | null, id: number) {
+    this.zoneEventId = id
+    const over = state?.phase === 'ended' || state?.phase === 'cancelled'
+    this.store.eventCrystals.clear()
+    for (const c of state?.crystals ?? []) this.store.eventCrystals.add(pointKey(c.x, c.y))
+    const zone = state && toZoneEvent(state, performance.now())
+    this.scene.setZone(over ? null : zone, zone?.players.some((p) => p.id === this.me?.id) ?? false)
+    this.scene.syncCrystals()
+    window.clearTimeout(this.zoneTimer)
+    if (over) this.zoneTimer = window.setTimeout(() => this.updateHud({ zoneEvent: null }), RESULT_MS)
+    // 내가 연 이벤트가 취소되면 에너지가 돌아온다
+    if (state?.phase === 'cancelled') void this.refreshItems()
+    this.updateHud({ zoneEvent: zone })
   }
 
   private isGlowing(p: Point) {
@@ -349,6 +402,7 @@ export class GameController {
 
   private onStreamStatus(status: 'open' | 'reconnecting' | 'closed') {
     this.updateHud({ connection: status })
+    if (status === 'open') void this.refreshZone()
     if (status === 'closed') {
       // 서버가 연결을 거절했다. 서버가 다시 켜져서 플레이어가 사라졌을 수 있다.
       api

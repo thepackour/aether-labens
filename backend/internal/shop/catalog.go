@@ -31,7 +31,7 @@ type product struct {
 var catalog = []product{
 	{id: Electron, price: 30, growth: 1.5, onSale: true},
 	{id: Radio, price: 100, onSale: true},
-	{id: Microwave, price: 90}, // 랜덤 이벤트가 정해지면 판다
+	{id: Microwave, price: 90, onSale: true},
 	{id: Infrared, price: 25, onSale: true},
 	{id: Visible, price: 8, onSale: true},
 	{id: Ultraviolet, price: 30, onSale: true},

@@ -120,6 +120,39 @@ export interface UseResult {
   collected: Point[]
 }
 
+export interface ZoneEntry {
+  id: string
+  name: string
+  count: number
+}
+
+/** 맵의 한 구역에서 열리는 이벤트. 1분 동안 모은 다음, 모인 사람끼리 진행한다. */
+export interface ZoneEventState {
+  id: number
+  kind: string
+  phase: 'gathering' | 'running' | 'ended' | 'cancelled'
+  /** 구역의 왼쪽 위 칸 */
+  x: number
+  y: number
+  size: number
+  /** 지금 단계의 남은 시간과 전체 시간 */
+  leftMs: number
+  totalMs: number
+  /** 모으는 동안 구역 안에 있는 사람 수 */
+  gathered: number
+  /** 시작할 때 정해진 참가자. 성적순 */
+  players: ZoneEntry[]
+  /** 참가자만 주울 수 있는 이벤트 결정 */
+  crystals: Point[]
+}
+
+export interface ZoneCollectedEvent {
+  by: string
+  /** 이 참가자가 지금까지 주운 수 */
+  count: number
+  collected: Point[]
+}
+
 export interface BlockMovedEvent {
   by: string
   from: Point
