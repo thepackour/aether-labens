@@ -15,12 +15,10 @@ describe('atom', () => {
     for (let n = 2; n < MAX_ATOMIC_NUMBER; n++) expect(scoreFor(n + 1)).toBe(scoreFor(n) * 2)
   })
 
-  it('전자 수는 원자 번호와 같고 안쪽 껍질부터 찬다', () => {
-    for (let n = 1; n <= MAX_ATOMIC_NUMBER; n++) {
-      expect(atomOf(scoreFor(n)).shells.reduce((a, b) => a + b, 0)).toBe(n)
-    }
-    expect(atomOf(scoreFor(3)).shells).toEqual([2, 1])
-    expect(atomOf(scoreFor(20)).shells).toEqual([2, 8, 8, 2])
+  it('양성자 수는 원자 번호와 같고 중성자 수는 흔한 동위원소를 따른다', () => {
+    expect([1, 2, 3, 6, 20].map((n) => [atomOf(scoreFor(n)).number, atomOf(scoreFor(n)).neutrons])).toEqual([
+      [1, 0], [2, 2], [3, 4], [6, 6], [20, 20],
+    ])
   })
 
   it('마지막 원소에서는 더 올라가지 않는다', () => {

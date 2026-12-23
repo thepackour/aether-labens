@@ -1,18 +1,23 @@
-import { Container, Graphics, Text } from 'pixi.js'
-import { atomOf } from './atom'
+import { Container, Graphics } from 'pixi.js'
+import { atomOf, MAX_ATOMIC_NUMBER } from './atom'
+import { packNucleons, type Vec3 } from './nucleus'
 
-const NUCLEUS_RADIUS = 6
-/** 껍질이 늘어도 한 칸(반지름 16) 안에 들어오도록 바깥 반지름을 정해 둔다 */
-const OUTER_RADIUS = [11, 13.5, 15, 15.5]
-const FIRST_SHELL_RADIUS = 9
+const NEUTRON_COLOR = 0xb4aecb
 const UPGRADE_MS = 700
 
-/** 플레이어 캐릭터: 원소 기호가 적힌 핵과, 껍질을 도는 전자. */
+interface Nucleon {
+  view: Graphics
+  at: Vec3
+}
+
+/** 플레이어 캐릭터: 양성자(플레이어 색)와 중성자(회색)가 뭉친 원자핵. 천천히 구른다. */
 export class AtomView {
   readonly root = new Container()
   private body = new Container()
-  private shells: Container[] = []
+  private cluster = new Container({ sortableChildren: true })
+  private glow = new Graphics()
   private wave = new Graphics()
+  private nucleons: Nucleon[] = []
   private atomicNumber = 0
   private upgradeStart: number | null = null
 
@@ -24,6 +29,8 @@ export class AtomView {
     this.wave.circle(0, 0, 16).stroke({ width: 2.5, color }).circle(0, 0, 16).fill({ color, alpha: 0.2 })
     this.wave.blendMode = 'add'
     this.wave.visible = false
+    this.glow.blendMode = 'add'
+    this.body.addChild(this.glow, this.cluster)
     this.root.addChild(this.wave, this.body)
     this.build(score)
   }
@@ -37,10 +44,7 @@ export class AtomView {
   }
 
   update(t: number) {
-    this.shells.forEach((shell, i) => {
-      // 안쪽 껍질일수록 빠르게, 이웃 껍질끼리는 반대로 돈다
-      shell.rotation = ((i % 2 ? -1 : 1) * t * 0.0026) / (1 + i * 0.6)
-    })
+    this.tumble(t)
     if (this.upgradeStart === null) return
     const k = (t - this.upgradeStart) / UPGRADE_MS
     if (k >= 1) {
@@ -56,58 +60,52 @@ export class AtomView {
   }
 
   private build(score: number) {
-    const atom = atomOf(score)
-    this.atomicNumber = atom.number
-    for (const child of this.body.removeChildren()) child.destroy({ children: true })
+    const { number, neutrons } = atomOf(score)
+    this.atomicNumber = number
+    for (const child of this.cluster.removeChildren()) child.destroy()
 
-    const outer = OUTER_RADIUS[atom.shells.length - 1]
-    const glow = new Graphics().circle(0, 0, outer + 2).fill({ color: this.color, alpha: 0.16 })
-    glow.circle(0, 0, NUCLEUS_RADIUS + 2.5).fill({ color: this.color, alpha: 0.35 })
-    glow.blendMode = 'add'
-    this.body.addChild(glow)
+    const total = number + neutrons
+    // 원소가 무거울수록 커지되 한 칸(반지름 16) 안에 들어온다
+    const size = number === 1 ? 7.5 : 11.5 + (4 * (number - 2)) / (MAX_ATOMIC_NUMBER - 2)
+    const { positions, extent } = packNucleons(total)
+    const r = size / extent
 
-    // 내 캐릭터는 궤도와 전자를 흰색으로 그려 구분한다
-    const orbitColor = this.isMe ? 0xffffff : this.color
-    this.shells = atom.shells.map((electrons, i) => {
-      const steps = atom.shells.length - 1
-      const radius = steps === 0 ? outer : FIRST_SHELL_RADIUS + ((outer - FIRST_SHELL_RADIUS) * i) / steps
-      const shell = new Container()
-      const orbit = new Graphics().circle(0, 0, radius).stroke({ width: 0.8, color: orbitColor, alpha: this.isMe ? 0.6 : 0.45 })
-      const halo = new Graphics()
-      const dots = new Graphics()
-      halo.blendMode = 'add'
-      const size = atom.shells.length > 2 ? 1.3 : 1.8
-      for (let e = 0; e < electrons; e++) {
-        const a = (e / electrons) * Math.PI * 2
-        const x = Math.cos(a) * radius
-        const y = Math.sin(a) * radius
-        halo.circle(x, y, size * 2).fill({ color: this.color, alpha: 0.45 })
-        dots.circle(x, y, size).fill(this.isMe ? 0xffffff : mixWhite(this.color, 0.55))
-      }
-      shell.addChild(orbit, halo, dots)
-      this.body.addChild(shell)
-      return shell
+    this.nucleons = positions.map((p, i) => {
+      // 양성자와 중성자를 고르게 섞는다
+      const isProton = Math.floor(((i + 1) * number) / total) > Math.floor((i * number) / total)
+      const view = new Graphics()
+        .circle(0, 0, r)
+        .fill(isProton ? this.color : NEUTRON_COLOR)
+        .stroke({ width: Math.max(0.5, r * 0.16), color: 0x12071f, alpha: 0.75, alignment: 1 })
+        .circle(-r * 0.3, -r * 0.34, r * 0.34)
+        .fill({ color: 0xffffff, alpha: 0.5 })
+      this.cluster.addChild(view)
+      return { view, at: { x: p.x * r, y: p.y * r, z: p.z * r } }
     })
 
-    const nucleus = new Graphics()
-      .circle(0, 0, NUCLEUS_RADIUS)
-      .fill(this.color)
-      .circle(-1.8, -2, 2.4)
-      .fill({ color: 0xffffff, alpha: 0.35 })
-    const symbol = new Text({
-      text: atom.symbol,
-      resolution: 6,
-      style: { fill: 0x12071f, fontSize: atom.symbol.length > 1 ? 7 : 8.5, fontFamily: 'system-ui, sans-serif', fontWeight: '800' },
-    })
-    symbol.anchor.set(0.5)
-    this.body.addChild(nucleus, symbol)
+    // 원판처럼 보이지 않게 여러 겹으로 부드럽게 번지는 빛. 내 캐릭터는 더 밝다.
+    const layers = 14
+    const alpha = (this.isMe ? 0.5 : 0.25) / layers
+    this.glow.clear()
+    for (let i = 1; i <= layers; i++) {
+      this.glow.circle(0, 0, ((size + 7) * i) / layers).fill({ color: this.color, alpha })
+    }
+    this.tumble(0)
   }
-}
 
-function mixWhite(color: number, amount: number): number {
-  const mix = (shift: number) => {
-    const c = (color >> shift) & 0xff
-    return Math.round(c + (255 - c) * amount) << shift
+  private tumble(t: number) {
+    const a = t * 0.0009
+    const b = t * 0.0006
+    const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]
+    for (const { view, at } of this.nucleons) {
+      const x = at.x * ca + at.z * sa
+      const z1 = at.z * ca - at.x * sa
+      view.position.set(x, at.y * cb - z1 * sb)
+      const z = at.y * sb + z1 * cb
+      view.zIndex = z
+      // 뒤쪽 핵자는 어둡게 해서 입체로 보이게 한다
+      const shade = Math.round(255 * Math.min(1, 0.92 + z * 0.03))
+      view.tint = (shade << 16) | (shade << 8) | shade
+    }
   }
-  return mix(16) | mix(8) | mix(0)
 }
