@@ -220,6 +220,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		p.AddNeutron()
 		p.Fuse()
 		p.AddElectron()
+		p.AddEnergy(player.VisibleEnergy, 1)
 		p.SetLook(player.Look{Proton: 3, Effect: 1, Trail: 1})
 		p.AddEnergy("radio", 2)
 		p.AddGlow(p.Position())

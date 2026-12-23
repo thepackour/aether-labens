@@ -2,6 +2,7 @@ package movement
 
 import (
 	"math/rand/v2"
+	"time"
 
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
@@ -32,6 +33,7 @@ func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]
 		}
 	}
 	p.AddScore(points)
+	p.RecordGoal(time.Now())
 
 	s.World.Set(from, world.EmptyCell)
 	s.World.Set(goal, world.EmptyCell)

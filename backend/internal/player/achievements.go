@@ -22,6 +22,20 @@ const (
 )
 
 const (
+	Schrodinger   = "schrodinger"    // 슈뢰딩거의 고양이. 달성하기 전에는 화면에 이름과 조건을 숨긴다
+	ChainReaction = "chain-reaction" // 연쇄 반응
+	Spectrum      = "spectrum"       // 전자기 스펙트럼
+)
+
+const (
+	// chainGoals 개를 chainWindow 안에 넣으면 연쇄 반응이다.
+	chainGoals  = 3
+	chainWindow = time.Minute
+	// energyKinds 는 상점에서 파는 에너지의 종류 수다.
+	energyKinds = 7
+)
+
+const (
 	coinPickerCrystals = 10
 	toTheSunCrystals   = 100
 	// ContractionDistance 는 길이 수축을 달성하는 한 번의 이동 거리(칸)다.
@@ -38,6 +52,8 @@ type Achievements struct {
 	Unseen []string `json:"unseen,omitempty"`
 	// Collected 는 지금까지 맵에서 주운 재화 수다. 상점에서 써도 줄지 않는다.
 	Collected int `json:"collected,omitempty"`
+	// Energies 는 한 번이라도 얻은 에너지의 이름이다.
+	Energies []string `json:"energies,omitempty"`
 }
 
 // Achievements 는 큐 밖에서 읽을 사본이다.
@@ -45,6 +61,7 @@ func (p *Player) Achievements() Achievements {
 	a := p.achievements
 	a.Unlocked = maps.Clone(a.Unlocked)
 	a.Unseen = slices.Clone(a.Unseen)
+	a.Energies = slices.Clone(a.Energies)
 	return a
 }
 
@@ -73,6 +90,46 @@ func (p *Player) BackfillAchievements() {
 	}
 	p.recordCollected(p.Crystals)
 	p.dirty = true
+}
+
+// BackfillEnergies 는 얻은 에너지를 기록하기 전에 산 것 중, 저장된 상태로 알 수 있는 것을 더한다.
+func (p *Player) BackfillEnergies() {
+	for id, n := range p.items.Energy {
+		if n > 0 {
+			p.recordEnergy(id)
+		}
+	}
+	if p.items.ExtraMoves > 0 {
+		p.recordEnergy(GammaEnergy)
+	}
+	if p.items.Look != (Look{}) {
+		p.recordEnergy(VisibleEnergy)
+	}
+	if p.items.XRayUsed > 0 {
+		p.recordEnergy(XRayEnergy)
+	}
+}
+
+func (p *Player) recordEnergy(id string) {
+	if slices.Contains(p.achievements.Energies, id) {
+		return
+	}
+	p.achievements.Energies = append(p.achievements.Energies, id)
+	p.dirty = true
+	if len(p.achievements.Energies) >= energyKinds {
+		p.Unlock(Spectrum)
+	}
+}
+
+// RecordGoal 은 색 블록을 색 칸에 넣은 때를 적는다. 1분 안의 일만 보면 되므로 저장하지 않는다.
+func (p *Player) RecordGoal(now time.Time) {
+	p.goalTimes = append(p.goalTimes, now)
+	if len(p.goalTimes) > chainGoals {
+		p.goalTimes = p.goalTimes[len(p.goalTimes)-chainGoals:]
+	}
+	if len(p.goalTimes) == chainGoals && now.Sub(p.goalTimes[0]) <= chainWindow {
+		p.Unlock(ChainReaction)
+	}
 }
 
 // Unlock 은 업적을 달성시킨다. 이미 달성했으면 아무 일도 하지 않는다.

@@ -13,6 +13,7 @@ const category = ref<AchievementCategory>('tutorial')
 const error = ref<string | null>(null)
 
 const isDone = (a: AchievementInfo) => data.value !== null && a.id in data.value.unlocked
+const isSecret = (a: AchievementInfo) => a.hidden && !isDone(a)
 const doneIn = (id: AchievementCategory) => ACHIEVEMENTS.filter((a) => a.category === id && isDone(a)).length
 const totalIn = (id: AchievementCategory) => ACHIEVEMENTS.filter((a) => a.category === id).length
 const rows = computed(() => ACHIEVEMENTS.filter((a) => a.category === category.value))
@@ -25,6 +26,7 @@ function status(a: AchievementInfo): string {
     return `${at.getFullYear()}. ${at.getMonth() + 1}. ${at.getDate()}.`
   }
   if (a.pending) return '준비 중'
+  if (a.energies) return `${data.value.energies} / ${a.energies}`
   if (a.crystals) return `${data.value.collected} / ${a.crystals}`
   return ''
 }
@@ -65,8 +67,8 @@ onMounted(load)
       <li v-for="a in rows" :key="a.id" :class="{ done: isDone(a) }">
         <span class="mark" role="img" :aria-label="isDone(a) ? '달성' : '미달성'" />
         <div>
-          <h3><AchievementName :name="a.name" /></h3>
-          <p>{{ a.description }}</p>
+          <h3><AchievementName :name="isSecret(a) ? '???' : a.name" /></h3>
+          <p>{{ isSecret(a) ? '숨겨진 업적' : a.description }}</p>
         </div>
         <span class="state">{{ status(a) }}</span>
       </li>
