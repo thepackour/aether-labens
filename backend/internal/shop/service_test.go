@@ -1,0 +1,208 @@
+package shop
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/thepackour/aether-labens/backend/internal/apperr"
+	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/movement"
+	"github.com/thepackour/aether-labens/backend/internal/player"
+	"github.com/thepackour/aether-labens/backend/internal/realtime"
+	"github.com/thepackour/aether-labens/backend/internal/world"
+)
+
+type fixture struct {
+	w     *world.World
+	field *crystal.Field
+	repo  *player.Repository
+	psvc  *player.Service
+	move  *movement.Service
+	svc   *Service
+	me    *player.Player
+}
+
+func pt(x, y int) world.Point { return world.Point{X: x, Y: y} }
+
+// 빈 3x3 청크 맵의 (40,40)에 재화 1000개를 가진 플레이어를 둔다. 하루 블록 이동은 6회다.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	w, q, b := world.New(3, 3), world.NewQueue(), realtime.NewBroadcaster()
+	t.Cleanup(q.Close)
+	repo, field := player.NewRepository(), crystal.NewField()
+	psvc := &player.Service{Players: repo, World: w, Crystals: field, Queue: q, Broadcaster: b,
+		Location: time.UTC, DailyMoves: 6, ViewRadius: 10}
+	f := &fixture{w: w, field: field, repo: repo, psvc: psvc,
+		move: &movement.Service{World: w, Crystals: field, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 6},
+		svc:  &Service{World: w, Crystals: field, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10}}
+	f.me = f.join(t, "p1", pt(40, 40))
+	f.me.AddCrystals(1000)
+	return f
+}
+
+func (f *fixture) join(t *testing.T, id string, at world.Point) *player.Player {
+	t.Helper()
+	p := player.New(id, player.HashToken(id), id, 0, at)
+	f.repo.Save(p)
+	if err := f.psvc.Connect(p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func expect(t *testing.T, err error, want apperr.Code) {
+	t.Helper()
+	var ae *apperr.Error
+	if !errors.As(err, &ae) || ae.Code != want {
+		t.Fatalf("err %v, want %s", err, want.Name)
+	}
+}
+
+func must[T any](t *testing.T) func(T, error) T {
+	return func(v T, err error) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+}
+
+func offer(r Response, id string) Offer {
+	for _, o := range r.Offers {
+		if o.ID == id {
+			return o
+		}
+	}
+	return Offer{}
+}
+
+func TestElectronPriceGrowsAndStopsAtAtomicNumber(t *testing.T) {
+	f := newFixture(t)
+	r := must[Response](t)(f.svc.Buy(f.me, Electron))
+	if o := offer(r, Electron); r.Me.Crystals != 970 || o.Price != 45 || o.Owned != 1 || *o.Max != 1 || r.Me.ViewRadius <= 10 {
+		t.Fatalf("got %+v", r)
+	}
+	_, err := f.svc.Buy(f.me, Electron)
+	expect(t, err, apperr.ElectronLimit)
+	f.me.AddScore(5) // 헬륨
+	if r := must[Response](t)(f.svc.Buy(f.me, Electron)); r.Me.Crystals != 925 || r.Me.Electrons != 2 {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestBuyRejectsPoorUnknownAndUnreleased(t *testing.T) {
+	f := newFixture(t)
+	f.me.AddCrystals(-901)
+	_, err := f.svc.Buy(f.me, Radio)
+	expect(t, err, apperr.NotEnoughCrystals)
+	_, err = f.svc.Buy(f.me, "sun")
+	expect(t, err, apperr.InvalidInput)
+	for _, id := range []string{Microwave, Visible} {
+		_, err = f.svc.Buy(f.me, id)
+		expect(t, err, apperr.NotOnSale)
+	}
+	if f.me.Crystals != 99 {
+		t.Fatalf("crystals %d", f.me.Crystals)
+	}
+}
+
+func TestGammaRaisesLimitAndRadioRefillsWithinIt(t *testing.T) {
+	f := newFixture(t)
+	if r := must[Response](t)(f.svc.Buy(f.me, Gamma)); r.Me.ColorMovesMax != 7 || r.Me.ColorMovesLeft != 7 || offer(r, Gamma).Price != 75 {
+		t.Fatalf("got %+v", r)
+	}
+	_, err := f.svc.Use(f.me, Radio, nil)
+	expect(t, err, apperr.EnergyNotOwned)
+	must[Response](t)(f.svc.Buy(f.me, Radio))
+	_, err = f.svc.Use(f.me, Radio, nil)
+	expect(t, err, apperr.MovesAlreadyFull)
+	for range 7 {
+		f.me.UseColorMove(f.psvc.Today())
+	}
+	if r := must[UseResponse](t)(f.svc.Use(f.me, Radio, nil)); r.Me.ColorMovesLeft != 5 || r.Me.Energy[Radio] != 0 {
+		t.Fatalf("got %+v", r)
+	}
+	must[Response](t)(f.svc.Buy(f.me, Radio))
+	if r := must[UseResponse](t)(f.svc.Use(f.me, Radio, nil)); r.Me.ColorMovesLeft != 7 {
+		t.Fatalf("최대 횟수를 넘으면 안 됩니다: %+v", r)
+	}
+}
+
+func TestInfraredAddsUpThermalTime(t *testing.T) {
+	f := newFixture(t)
+	f.me.AddEnergy(Infrared, 2)
+	if r := must[UseResponse](t)(f.svc.Use(f.me, Infrared, nil)); r.Me.ThermalMs < 59_000 || r.Me.ThermalMs > 60_000 {
+		t.Fatalf("got %d", r.Me.ThermalMs)
+	}
+	if r := must[UseResponse](t)(f.svc.Use(f.me, Infrared, nil)); r.Me.ThermalMs < 119_000 || r.Me.ThermalMs > 120_000 {
+		t.Fatalf("got %d", r.Me.ThermalMs)
+	}
+}
+
+func TestUltravioletBlockScoresTwo(t *testing.T) {
+	f := newFixture(t)
+	f.me.AddEnergy(Ultraviolet, 2)
+	_, err := f.svc.Use(f.me, Ultraviolet, nil)
+	expect(t, err, apperr.NoBlockNearby)
+
+	f.w.Set(pt(42, 42), world.NewCell(world.Color, 1))
+	f.w.Set(pt(42, 46), world.NewCell(world.Wall, 0))
+	r := must[UseResponse](t)(f.svc.Use(f.me, Ultraviolet, nil))
+	if len(r.Me.Glowing) != 1 || r.Me.Glowing[0] != pt(42, 42) || r.Me.Energy[Ultraviolet] != 1 {
+		t.Fatalf("got %+v", r)
+	}
+	// 블록이 옮겨지면 빛도 따라간다
+	m := must[movement.MoveResponse](t)(f.move.MoveBlock(f.me, pt(42, 42), movement.Direction{DY: 1}))
+	if len(m.Me.Glowing) != 1 || m.Me.Glowing[0] != pt(42, 45) {
+		t.Fatalf("got %+v", m)
+	}
+	f.w.Set(pt(45, 45), world.NewCell(world.Goal, 1))
+	m = must[movement.MoveResponse](t)(f.move.MoveBlock(f.me, pt(42, 45), movement.Direction{DX: 1}))
+	if m.Scored != 2 || m.Me.Score != 2 || len(m.Me.Glowing) != 0 {
+		t.Fatalf("got %+v", m)
+	}
+}
+
+func TestUltravioletIsRefundedWhenSomeoneElseScores(t *testing.T) {
+	f := newFixture(t)
+	other := f.join(t, "p2", pt(41, 40))
+	f.me.AddEnergy(Ultraviolet, 1)
+	f.w.Set(pt(42, 42), world.NewCell(world.Color, 1))
+	f.w.Set(pt(44, 42), world.NewCell(world.Goal, 1))
+	must[UseResponse](t)(f.svc.Use(f.me, Ultraviolet, nil))
+	m := must[movement.MoveResponse](t)(f.move.MoveBlock(other, pt(42, 42), movement.Direction{DX: 1}))
+	if m.Scored != 1 || f.me.Energy(Ultraviolet) != 1 || len(f.me.Items().Glowing) != 0 {
+		t.Fatalf("scored %d, items %+v", m.Scored, f.me.Items())
+	}
+}
+
+func TestXRayTeleportsTwiceADay(t *testing.T) {
+	f := newFixture(t)
+	f.me.AddEnergy(XRay, 3)
+	f.w.Set(pt(41, 40), world.NewCell(world.Wall, 0))
+	f.field.Add(pt(45, 45))
+	use := func(p world.Point) (UseResponse, error) { return f.svc.Use(f.me, XRay, &p) }
+
+	_, err := use(pt(41, 40))
+	expect(t, err, apperr.TargetBlocked)
+	_, err = use(pt(51, 40))
+	expect(t, err, apperr.TargetOutOfView)
+	_, err = f.svc.Use(f.me, XRay, nil)
+	expect(t, err, apperr.InvalidInput)
+
+	r := must[UseResponse](t)(use(pt(45, 45)))
+	if r.From != pt(40, 40) || r.Me.X != 45 || r.Me.Y != 45 || len(r.Collected) != 1 || r.Me.Crystals != 1001 || r.Me.XRayLeft != 1 {
+		t.Fatalf("got %+v", r)
+	}
+	if _, ok := f.repo.OnlineAt(pt(45, 45)); !ok {
+		t.Fatal("위치 색인이 갱신되지 않았습니다")
+	}
+	must[UseResponse](t)(use(pt(46, 45)))
+	_, err = use(pt(47, 45))
+	expect(t, err, apperr.XRayLimit)
+	if f.me.Energy(XRay) != 1 {
+		t.Fatalf("실패하면 에너지를 쓰지 않아야 합니다: %d", f.me.Energy(XRay))
+	}
+}

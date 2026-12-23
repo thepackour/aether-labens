@@ -4,8 +4,8 @@ import { api, ApiError } from '../api/client'
 import type { MyPlayer } from '../api/types'
 import GoogleButton from './GoogleButton.vue'
 
-/** offer: 헬륨이 되어 먼저 권함 · save: 직접 누름 · leave: 저장하지 않고 나가려 함 */
-export type SaveReason = 'offer' | 'save' | 'leave'
+/** offer: 헬륨이 되어 먼저 권함 · shop: 상점을 처음 씀 · save: 직접 누름 · leave: 저장하지 않고 나가려 함 */
+export type SaveReason = 'offer' | 'shop' | 'save' | 'leave'
 
 const props = defineProps<{ reason: SaveReason; clientId: string; atomSymbol: string }>()
 const emit = defineEmits<{ linked: []; switched: [me: MyPlayer]; close: []; leave: [] }>()
@@ -17,7 +17,7 @@ const conflict = ref<string | null>(null)
 
 const title = computed(() => {
   if (conflict.value) return '이미 저장된 진행도가 있어요'
-  return { offer: `${props.atomSymbol} 달성`, save: '진행도 저장하기', leave: '저장하지 않고 나갈까요?' }[props.reason]
+  return { offer: `${props.atomSymbol} 달성`, shop: '진행도 저장하기', save: '진행도 저장하기', leave: '저장하지 않고 나갈까요?' }[props.reason]
 })
 
 async function run(action: () => Promise<void>) {
@@ -153,10 +153,10 @@ button:disabled {
   margin: 12px 0 0;
 }
 @media (max-width: 480px) {
-  /* 아래쪽 알림·좌표 글자와 겹치지 않게 그 위에 둔다 */
+  /* 아래쪽 알림·에너지 표시와 겹치지 않게 그 위에 둔다 */
   .card {
     top: auto;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px);
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px);
   }
 }
 </style>

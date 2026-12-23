@@ -23,6 +23,15 @@ var (
 	GoogleAccountInUse    = Code{"GOOGLE_ACCOUNT_IN_USE", http.StatusConflict, "이 구글 계정에는 이미 다른 진행도가 저장돼 있어요."}
 	AlreadyLinked         = Code{"ALREADY_LINKED", http.StatusConflict, "이미 다른 구글 계정에 저장된 진행도예요."}
 	GoogleUnavailable     = Code{"GOOGLE_UNAVAILABLE", http.StatusServiceUnavailable, "지금은 구글 로그인을 쓸 수 없어요. 잠시 후 다시 시도해 주세요."}
+	NotOnSale             = Code{"NOT_ON_SALE", http.StatusConflict, "아직 살 수 없는 상품이에요."}
+	NotEnoughCrystals     = Code{"NOT_ENOUGH_CRYSTALS", http.StatusConflict, "에테르 결정이 모자라요."}
+	ElectronLimit         = Code{"ELECTRON_LIMIT", http.StatusConflict, "지금 원소가 가질 수 있는 전자를 모두 가졌어요."}
+	EnergyNotOwned        = Code{"ENERGY_NOT_OWNED", http.StatusConflict, "가진 에너지가 없어요."}
+	MovesAlreadyFull      = Code{"MOVES_ALREADY_FULL", http.StatusConflict, "블록 이동 횟수가 이미 가득해요."}
+	NoBlockNearby         = Code{"NO_BLOCK_NEARBY", http.StatusConflict, "주변에 색 블록이 없어요."}
+	XRayLimit             = Code{"XRAY_LIMIT", http.StatusTooManyRequests, "X선 에너지는 하루에 2번만 쓸 수 있어요."}
+	TargetOutOfView       = Code{"TARGET_OUT_OF_VIEW", http.StatusBadRequest, "너무 멀어요. 더 가까운 칸을 골라 주세요."}
+	TargetBlocked         = Code{"TARGET_BLOCKED", http.StatusConflict, "막힌 칸이에요. 빈칸을 골라 주세요."}
 	WorldBusy             = Code{"WORLD_BUSY", http.StatusServiceUnavailable, "서버가 바쁩니다. 잠시 후 다시 시도하세요."}
 )
 

@@ -16,6 +16,7 @@ import (
 	"github.com/thepackour/aether-labens/backend/internal/persistence"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
+	"github.com/thepackour/aether-labens/backend/internal/shop"
 	"github.com/thepackour/aether-labens/backend/internal/world"
 )
 
@@ -29,6 +30,7 @@ type App struct {
 	PlayerSvc   *player.Service
 	CrystalSvc  *crystal.Service
 	Movement    *movement.Service
+	Shop        *shop.Service
 	Store       *persistence.Store // DB_URL 이 없으면 nil (메모리만)
 	Snapshotter *persistence.Snapshotter
 
@@ -98,12 +100,16 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	slog.Info("플레이어를 불러왔습니다", "count", len(savedPlayers))
 
 	a.PlayerSvc = &player.Service{Players: a.Players, World: a.World, Crystals: a.Crystals, Queue: a.Queue,
-		Broadcaster: a.Broadcaster, Location: cfg.Location, DailyMoves: cfg.DailyColorMoves}
+		Broadcaster: a.Broadcaster, Location: cfg.Location, DailyMoves: cfg.DailyColorMoves,
+		ViewRadius: cfg.ViewRadius}
 	a.CrystalSvc = &crystal.Service{Field: a.Crystals, World: a.World, Queue: a.Queue, Broadcaster: a.Broadcaster,
 		Location: cfg.Location, Daily: cfg.DailyCrystals,
 		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok }}
 	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
+
+	a.Shop = &shop.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
+		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius}
 
 	if len(savedCrystals) == 0 {
 		if err := a.CrystalSvc.Respawn(false); err != nil {
@@ -135,7 +141,7 @@ func (a *App) Start() {
 
 func (a *App) Handler() http.Handler {
 	s := &httpapi.Server{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
-		Movement: a.Movement, Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: a.Config.ViewRadius,
+		Movement: a.Movement, Shop: a.Shop, Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: a.Config.ViewRadius,
 		DailyMoves: a.Config.DailyColorMoves, AllowedOrigins: a.Config.AllowedOrigins}
 	if a.Config.GoogleClientID != "" {
 		s.GoogleClientID = a.Config.GoogleClientID

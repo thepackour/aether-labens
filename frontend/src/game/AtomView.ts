@@ -1,9 +1,19 @@
 import { Container, Graphics } from 'pixi.js'
 import { atomOf, MAX_ATOMIC_NUMBER } from './atom'
+import { orbitsOf, type Orbit } from './electrons'
 import { packNucleons, type Vec3 } from './nucleus'
 
 const NEUTRON_COLOR = 0xb4aecb
 const UPGRADE_MS = 700
+const ELECTRON_COLOR = 0x8fe9ff
+/** 비스듬히 본 궤도의 짧은 반지름 비율 */
+const ORBIT_FLATNESS = 0.38
+
+interface Electron {
+  view: Graphics
+  orbit: Orbit
+  offset: number
+}
 
 interface Nucleon {
   view: Graphics
@@ -13,7 +23,11 @@ interface Nucleon {
 /** 플레이어 캐릭터: 양성자(플레이어 색)와 중성자(회색)가 뭉친 원자핵. 천천히 구른다. */
 export class AtomView {
   readonly root = new Container()
-  private body = new Container()
+  /** 핵(0)의 앞뒤로 전자가 지나가게 zIndex 로 정렬한다 */
+  private body = new Container({ sortableChildren: true })
+  private orbits = new Graphics()
+  private electrons: Electron[] = []
+  private electronCount = 0
   private cluster = new Container({ sortableChildren: true })
   private glow = new Graphics()
   private wave = new Graphics()
@@ -25,14 +39,64 @@ export class AtomView {
     private readonly color: number,
     private readonly isMe: boolean,
     score: number,
+    electrons: number,
   ) {
     this.wave.circle(0, 0, 16).stroke({ width: 2.5, color }).circle(0, 0, 16).fill({ color, alpha: 0.2 })
     this.wave.blendMode = 'add'
     this.wave.visible = false
     this.glow.blendMode = 'add'
-    this.body.addChild(this.glow, this.cluster)
+    this.orbits.zIndex = -2
+    this.glow.zIndex = -3
+    this.body.addChild(this.glow, this.orbits, this.cluster)
     this.root.addChild(this.wave, this.body)
     this.build(score)
+    this.setElectrons(electrons)
+  }
+
+  /** 원자가 차지하는 위쪽 높이. 이름표를 그 위에 둔다. */
+  get top(): number {
+    const outer = orbitsOf(this.electronCount).at(-1)
+    return outer ? outer.radius : 14
+  }
+
+  setElectrons(count: number) {
+    if (count === this.electronCount) return
+    this.electronCount = count
+    for (const e of this.electrons) e.view.destroy()
+    this.electrons = []
+    this.orbits.clear()
+    for (const orbit of orbitsOf(count)) {
+      const [c, s] = [Math.cos(orbit.tilt), Math.sin(orbit.tilt)]
+      const ring: number[] = []
+      for (let i = 0; i < 48; i++) {
+        const [x, y] = [Math.cos((i / 24) * Math.PI) * orbit.radius, Math.sin((i / 24) * Math.PI) * orbit.radius * ORBIT_FLATNESS]
+        ring.push(x * c - y * s, x * s + y * c)
+      }
+      this.orbits.poly(ring).stroke({ width: 0.8, color: ELECTRON_COLOR, alpha: 0.3 })
+      for (let i = 0; i < orbit.count; i++) {
+        const view = new Graphics()
+          .circle(0, 0, 4.5).fill({ color: ELECTRON_COLOR, alpha: 0.12 })
+          .circle(0, 0, 3).fill({ color: ELECTRON_COLOR, alpha: 0.3 })
+          .circle(0, 0, 1.7).fill(0xf2fdff)
+        this.body.addChild(view)
+        this.electrons.push({ view, orbit, offset: (i / orbit.count) * Math.PI * 2 })
+      }
+    }
+    this.moveElectrons(0)
+  }
+
+  private moveElectrons(t: number) {
+    for (const { view, orbit, offset } of this.electrons) {
+      const a = t * orbit.speed + offset
+      const [x, y] = [Math.cos(a) * orbit.radius, Math.sin(a) * orbit.radius * ORBIT_FLATNESS]
+      const [c, s] = [Math.cos(orbit.tilt), Math.sin(orbit.tilt)]
+      view.position.set(x * c - y * s, x * s + y * c)
+      const depth = Math.sin(a) // 1 이면 가장 앞
+      const z = depth > 0 ? 1 : -1
+      if (view.zIndex !== z) view.zIndex = z
+      view.scale.set(1 + depth * 0.18)
+      view.alpha = 0.8 + depth * 0.2
+    }
   }
 
   /** 점수가 바뀌었을 때. 원소가 올라가면 now 부터 업그레이드 연출을 한다. */
@@ -45,6 +109,7 @@ export class AtomView {
 
   update(t: number) {
     this.tumble(t)
+    this.moveElectrons(t)
     if (this.upgradeStart === null) return
     const k = (t - this.upgradeStart) / UPGRADE_MS
     if (k >= 1) {

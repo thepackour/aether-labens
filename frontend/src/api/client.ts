@@ -1,4 +1,4 @@
-import type { ChunkData, Direction, MoveResult, MyPlayer, WorldInfo } from './types'
+import type { ChunkData, Direction, MoveResult, MyPlayer, Point, ShopData, UseResult, WorldInfo } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const TOKEN_KEY = 'aether-labens.token'
@@ -64,4 +64,7 @@ export const api = {
   movePlayer: (direction: Direction) => request<MoveResult>('POST', '/api/moves/player', { direction }),
   moveBlock: (x: number, y: number, direction: Direction) =>
     request<MoveResult>('POST', '/api/moves/block', { x, y, direction }),
+  shop: () => request<ShopData>('GET', '/api/shop'),
+  buy: (item: string) => request<ShopData>('POST', '/api/shop/buy', { item }),
+  useItem: (item: string, target?: Point) => request<UseResult>('POST', '/api/items/use', { item, target }),
 }

@@ -11,13 +11,27 @@ import (
 const (
 	// PointsPerGoal 은 색상 블록 하나를 같은 색 칸에 넣었을 때 얻는 점수다.
 	PointsPerGoal = 1
+	// PointsPerGlowingGoal 은 자외선 에너지로 빛나는 블록을 넣었을 때의 점수다.
+	PointsPerGlowingGoal = 2
 	// cellsPerGoal 칸마다 색 칸을 하나씩 둔다. 색상 블록과 같은 밀도다.
 	cellsPerGoal = 90
 )
 
-// score 는 블록을 색 칸에 넣는다. 둘 다 사라지고, 같은 색의 블록과 칸이 맵의 다른 곳에 새로 생긴다.
-func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]CellChange, int64) {
-	p.AddScore(PointsPerGoal)
+// score 는 블록을 색 칸에 넣고 얻은 점수도 돌려준다. 둘 다 사라지고, 같은 색의 블록과 칸이 맵의 다른 곳에 새로 생긴다.
+// 다른 플레이어가 자외선으로 빛나게 해 둔 블록이었다면 그 플레이어에게 에너지를 돌려준다.
+func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]CellChange, int, int64) {
+	points := PointsPerGoal
+	for _, other := range s.Players.All() {
+		if !other.TakeGlow(from) {
+			continue
+		}
+		if other == p {
+			points = PointsPerGlowingGoal
+		} else {
+			other.AddEnergy(player.UltravioletEnergy, 1)
+		}
+	}
+	p.AddScore(points)
 
 	s.World.Set(from, world.EmptyCell)
 	s.World.Set(goal, world.EmptyCell)
@@ -41,7 +55,7 @@ func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]
 		Color int         `json:"color"`
 		Score int         `json:"score"` // 넣은 플레이어의 새 점수
 	}{p.ID, goal, color, p.Score()}, goal, p.Position())
-	return changed, e.ID
+	return changed, points, e.ID
 }
 
 // EnsureGoals 는 맵에 색 칸이 모자라면 채운다. 색 칸이 없던 때 저장된 맵도 서버가 켜질 때 이걸로 채워진다.

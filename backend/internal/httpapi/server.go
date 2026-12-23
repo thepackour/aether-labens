@@ -19,6 +19,7 @@ import (
 	"github.com/thepackour/aether-labens/backend/internal/movement"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
+	"github.com/thepackour/aether-labens/backend/internal/shop"
 	"github.com/thepackour/aether-labens/backend/internal/world"
 )
 
@@ -30,6 +31,7 @@ type Server struct {
 	Players        *player.Repository
 	PlayerSvc      *player.Service
 	Movement       *movement.Service
+	Shop           *shop.Service
 	Queue          *world.Queue
 	Broadcaster    *realtime.Broadcaster
 	ViewRadius     int
@@ -55,6 +57,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", s.authed(s.logout))
 	mux.HandleFunc("POST /api/moves/player", s.authed(s.movePlayer))
 	mux.HandleFunc("POST /api/moves/block", s.authed(s.moveBlock))
+	mux.HandleFunc("GET /api/shop", s.authed(s.shopList))
+	mux.HandleFunc("POST /api/shop/buy", s.authed(s.shopBuy))
+	mux.HandleFunc("POST /api/items/use", s.authed(s.useItem))
 	mux.HandleFunc("GET /api/stream", s.stream)
 	return s.cors(recoverer(mux))
 }

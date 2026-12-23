@@ -1,0 +1,209 @@
+package shop
+
+import (
+	"math/rand/v2"
+	"time"
+
+	"github.com/thepackour/aether-labens/backend/internal/apperr"
+	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/player"
+	"github.com/thepackour/aether-labens/backend/internal/realtime"
+	"github.com/thepackour/aether-labens/backend/internal/world"
+)
+
+// radioRefill 은 전파 에너지 하나가 채워 주는 블록 이동 횟수다.
+const radioRefill = 5
+
+// thermalTime 은 적외선 에너지 하나로 열화상이 켜져 있는 시간이다. 멈출 자리 계산은 프론트가 한다.
+const thermalTime = time.Minute
+
+// Offer 는 이 플레이어에게 보이는 상품 하나다.
+type Offer struct {
+	ID     string `json:"id"`
+	Price  int    `json:"price"` // 다음에 살 때의 가격
+	Owned  int    `json:"owned"`
+	Max    *int   `json:"max"` // 지금 가질 수 있는 최대 개수. 없으면 제한이 없다
+	OnSale bool   `json:"onSale"`
+}
+
+type Response struct {
+	Offers []Offer           `json:"offers"`
+	Me     player.MyResponse `json:"me"`
+}
+
+type UseResponse struct {
+	Me        player.MyResponse `json:"me"`
+	From      world.Point       `json:"from"` // X선으로 옮기기 전 자리
+	Collected []world.Point     `json:"collected"`
+}
+
+// Service 의 모든 일은 명령 큐에서 처리해, 동시에 여러 번 눌러도 재화가 모자란 채로 사지 못한다.
+type Service struct {
+	World       *world.World
+	Crystals    *crystal.Field
+	Players     *player.Repository
+	PlayerSvc   *player.Service
+	Queue       *world.Queue
+	Broadcaster *realtime.Broadcaster
+	ViewRadius  int
+}
+
+func (s *Service) List(p *player.Player) (Response, error) {
+	var out Response
+	err := s.Queue.Run(func() error {
+		out = s.response(p)
+		return nil
+	})
+	return out, err
+}
+
+func (s *Service) Buy(p *player.Player, id string) (Response, error) {
+	var out Response
+	err := s.Queue.Run(func() error {
+		item, ok := find(id)
+		if !ok {
+			return apperr.New(apperr.InvalidInput)
+		}
+		if !item.onSale {
+			return apperr.New(apperr.NotOnSale)
+		}
+		if limit := maxOwned(p, id); limit != nil && owned(p, id) >= *limit {
+			return apperr.New(apperr.ElectronLimit)
+		}
+		price := item.priceAt(owned(p, id))
+		if p.Crystals < price {
+			return apperr.New(apperr.NotEnoughCrystals)
+		}
+		p.AddCrystals(-price)
+		switch id {
+		case Electron:
+			p.AddElectron()
+			s.Broadcaster.Publish(realtime.PlayerUpdated, player.ToResponse(p), p.Position())
+		case Gamma:
+			p.AddExtraMove()
+		default:
+			p.AddEnergy(id, 1)
+		}
+		out = s.response(p)
+		return nil
+	})
+	return out, err
+}
+
+// Use 는 가진 에너지 하나를 쓴다. 효과를 낼 수 없으면 에너지를 쓰지 않고 오류를 돌려준다.
+// target 은 X선으로 갈 칸이다.
+func (s *Service) Use(p *player.Player, id string, target *world.Point) (UseResponse, error) {
+	var out UseResponse
+	err := s.Queue.Run(func() error {
+		if !p.Online() {
+			return apperr.New(apperr.PlayerOffline)
+		}
+		if p.Energy(id) <= 0 {
+			return apperr.New(apperr.EnergyNotOwned)
+		}
+		out = UseResponse{From: p.Position(), Collected: []world.Point{}}
+		var err error
+		switch id {
+		case Radio:
+			if !p.RefillColorMoves(s.PlayerSvc.Today(), radioRefill) {
+				err = apperr.New(apperr.MovesAlreadyFull)
+			}
+		case Infrared:
+			p.ExtendThermal(time.Now(), thermalTime)
+		case Ultraviolet:
+			err = s.glowRandomBlock(p)
+		case XRay:
+			out.Collected, err = s.teleport(p, target)
+		default:
+			err = apperr.New(apperr.InvalidInput)
+		}
+		if err != nil {
+			return err
+		}
+		p.AddEnergy(id, -1)
+		out.Me = s.PlayerSvc.ToMyResponse(p, nil)
+		return nil
+	})
+	return out, err
+}
+
+// glowRandomBlock 은 화면 안의 색상 블록 하나를 골라 빛나게 한다.
+func (s *Service) glowRandomBlock(p *player.Player) error {
+	me, r := p.Position(), int(p.ViewRadius(s.ViewRadius))
+	var blocks []world.Point
+	for y := me.Y - r; y <= me.Y+r; y++ {
+		for x := me.X - r; x <= me.X+r; x++ {
+			pt := world.Point{X: x, Y: y}
+			if s.World.TypeAt(pt) == world.Color && !p.IsGlowing(pt) {
+				blocks = append(blocks, pt)
+			}
+		}
+	}
+	if len(blocks) == 0 {
+		return apperr.New(apperr.NoBlockNearby)
+	}
+	p.AddGlow(blocks[rand.IntN(len(blocks))])
+	return nil
+}
+
+func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point, error) {
+	if target == nil {
+		return nil, apperr.New(apperr.InvalidInput)
+	}
+	today := s.PlayerSvc.Today()
+	if p.XRayLeft(today) <= 0 {
+		return nil, apperr.New(apperr.XRayLimit)
+	}
+	to := *target
+	if !p.InView(to, s.ViewRadius) {
+		return nil, apperr.New(apperr.TargetOutOfView)
+	}
+	if _, taken := s.Players.OnlineAt(to); taken || s.World.TypeAt(to).Solid() {
+		return nil, apperr.New(apperr.TargetBlocked)
+	}
+	from := p.Position()
+	collected := []world.Point{}
+	if s.Crystals.Take(to) {
+		collected = append(collected, to)
+		p.AddCrystals(1)
+	}
+	p.UseXRay(today)
+	p.MoveTo(to)
+	s.Players.Reindex(p, &from)
+	s.Broadcaster.Publish(realtime.PlayerTeleported, struct {
+		player.Response
+		From      world.Point   `json:"from"`
+		Collected []world.Point `json:"collected"`
+	}{player.ToResponse(p), from, collected}, from, to)
+	return collected, nil
+}
+
+func (s *Service) response(p *player.Player) Response {
+	offers := make([]Offer, 0, len(catalog))
+	for _, item := range catalog {
+		n := owned(p, item.id)
+		offers = append(offers, Offer{ID: item.id, Price: item.priceAt(n), Owned: n,
+			Max: maxOwned(p, item.id), OnSale: item.onSale})
+	}
+	return Response{Offers: offers, Me: s.PlayerSvc.ToMyResponse(p, nil)}
+}
+
+func owned(p *player.Player, id string) int {
+	switch id {
+	case Electron:
+		return p.Electrons()
+	case Gamma:
+		return p.ExtraMoves()
+	default:
+		return p.Energy(id)
+	}
+}
+
+// maxOwned: 전자는 지금 원소의 원자 번호까지만 가질 수 있다.
+func maxOwned(p *player.Player, id string) *int {
+	if id != Electron {
+		return nil
+	}
+	n := player.AtomicNumber(p.Score())
+	return &n
+}

@@ -26,6 +26,7 @@ type Response struct {
 	X          int    `json:"x"`
 	Y          int    `json:"y"`
 	Score      int    `json:"score"`
+	Electrons  int    `json:"electrons"`
 }
 
 // MyResponse 는 본인에게만 주는 정보다. Token 은 새로 발급할 때만 채운다.
@@ -38,13 +39,23 @@ type MyResponse struct {
 	Score          int     `json:"score"`
 	Crystals       int     `json:"crystals"`
 	ColorMovesLeft int     `json:"colorMovesLeft"`
+	ColorMovesMax  int     `json:"colorMovesMax"`
 	GoogleLinked   bool    `json:"googleLinked"`
-	Token          *string `json:"token"`
+	Electrons      int     `json:"electrons"`
+	ViewRadius     float64 `json:"viewRadius"` // 전자를 산 만큼 넓어진 카메라 반경
+	// Energy 는 아직 쓰지 않은 에너지 개수, Glowing 은 자외선으로 빛나는 색상 블록이다.
+	Energy   map[string]int `json:"energy"`
+	Glowing  []world.Point  `json:"glowing"`
+	XRayLeft int            `json:"xrayLeft"`
+	// ThermalMs 는 열화상이 꺼질 때까지 남은 시간이다. 기기 시계가 달라도 맞게 남은 시간으로 준다.
+	ThermalMs int64   `json:"thermalMs"`
+	Token     *string `json:"token"`
 }
 
 func ToResponse(p *Player) Response {
 	pos := p.Position()
-	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score()}
+	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(),
+		Electrons: p.Electrons()}
 }
 
 type Service struct {
@@ -55,6 +66,7 @@ type Service struct {
 	Broadcaster *realtime.Broadcaster
 	Location    *time.Location
 	DailyMoves  int
+	ViewRadius  int
 }
 
 func (s *Service) Today() time.Time { return time.Now().In(s.Location) }
@@ -176,8 +188,15 @@ func (s *Service) Disconnect(p *Player) {
 // ToMyResponse 는 큐 안에서 부른다.
 func (s *Service) ToMyResponse(p *Player, token *string) MyResponse {
 	pos := p.Position()
+	items := p.Items()
+	if items.Glowing == nil {
+		items.Glowing = []world.Point{}
+	}
 	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(),
 		Crystals: p.Crystals, ColorMovesLeft: p.ColorMovesLeft(s.Today(), s.DailyMoves),
+		ColorMovesMax: p.ColorMovesLimit(s.DailyMoves), Electrons: items.Electrons, ViewRadius: p.ViewRadius(s.ViewRadius),
+		Energy: items.Energy, Glowing: items.Glowing, XRayLeft: p.XRayLeft(s.Today()),
+		ThermalMs:    p.ThermalLeft(time.Now()).Milliseconds(),
 		GoogleLinked: p.GoogleSub != "", Token: token}
 }
 

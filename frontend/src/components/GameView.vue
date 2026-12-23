@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { MyPlayer } from '../api/types'
-import { dismissedStore, shouldOfferSave } from '../auth/savePrompt'
+import { dismissedStore, shopPromptedStore, shouldOfferSave } from '../auth/savePrompt'
 import { atomOf } from '../game/atom'
 import { GameController, type HudState } from '../game/GameController'
+import type { EnergyId } from '../shop/items'
+import EnergyPicker from './EnergyPicker.vue'
 import GameHud from './GameHud.vue'
 import SaveCard, { type SaveReason } from './SaveCard.vue'
+import ShopView from './ShopView.vue'
 
 const props = defineProps<{ token: string; googleClientId: string }>()
 const emit = defineEmits<{ sessionLost: []; leave: []; switched: [me: MyPlayer] }>()
@@ -18,6 +21,8 @@ const hud = shallowRef<HudState>({
   selectedBlock: null,
   nearbyPlayers: 0,
   message: null,
+  aiming: false,
+  thermalUntil: 0,
 })
 const failed = ref<string | null>(null)
 let controller: GameController | null = null
@@ -31,6 +36,23 @@ watch([() => hud.value.me, () => props.googleClientId], ([me, clientId]) => {
 function closeSaveCard() {
   if (saveCard.value === 'offer' && hud.value.me) dismissedStore.set(hud.value.me.id)
   saveCard.value = null
+}
+
+const shopOpen = ref(false)
+
+function openShop() {
+  shopOpen.value = true
+  controller?.setPaused(true)
+}
+
+function closeShop() {
+  shopOpen.value = false
+  controller?.setPaused(false)
+  // 상점을 처음 쓴 게스트에게 한 번만 저장을 권한다
+  const me = hud.value.me
+  if (!me || me.googleLinked || !props.googleClientId || shopPromptedStore.has(me.id)) return
+  shopPromptedStore.set(me.id)
+  saveCard.value ??= 'shop'
 }
 
 function linked() {
@@ -64,7 +86,14 @@ onBeforeUnmount(() => controller?.stop())
 <template>
   <div class="game">
     <div ref="host" class="canvas-host" />
-    <GameHud :state="hud" :can-save="googleClientId !== ''" @leave="requestLeave" @save="saveCard = 'save'" />
+    <GameHud :state="hud" :can-save="googleClientId !== ''" @leave="requestLeave" @save="saveCard = 'save'" @shop="openShop" />
+    <EnergyPicker
+      v-if="hud.me"
+      :energy="hud.me.energy"
+      :aiming="hud.aiming"
+      :disabled="shopOpen"
+      @use="(id: EnergyId) => controller?.useEnergy(id)"
+    />
     <Transition name="slide">
       <SaveCard
         v-if="saveCard"
@@ -76,6 +105,9 @@ onBeforeUnmount(() => controller?.stop())
         @close="closeSaveCard"
         @leave="emit('leave')"
       />
+    </Transition>
+    <Transition name="shop">
+      <ShopView v-if="shopOpen" @close="closeShop" @bought="(me) => controller?.applyPurchase(me)" />
     </Transition>
     <div v-if="failed" class="failed">{{ failed }}</div>
   </div>
@@ -104,6 +136,14 @@ onBeforeUnmount(() => controller?.stop())
   .slide-leave-to {
     transform: none;
   }
+}
+.shop-enter-active,
+.shop-leave-active {
+  transition: opacity 0.2s;
+}
+.shop-enter-from,
+.shop-leave-to {
+  opacity: 0;
 }
 .failed {
   position: absolute;

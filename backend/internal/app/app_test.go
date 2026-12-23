@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -193,7 +194,15 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	if _, err := a.Movement.MovePlayer(p, movement.Direction{DX: 1}); err != nil {
 		t.Fatal(err)
 	}
-	_ = a.Queue.Run(func() error { p.UseColorMove(a.PlayerSvc.Today()); p.AddScore(7); return nil })
+	_ = a.Queue.Run(func() error {
+		p.UseColorMove(a.PlayerSvc.Today())
+		p.AddScore(7)
+		p.AddElectron()
+		p.AddEnergy("radio", 2)
+		p.AddGlow(p.Position())
+		return nil
+	})
+	itemsBefore := p.Items()
 	crystalsBefore := a.Crystals.Len()
 	pos := p.Position()
 	a.Close() // 종료 전 저장
@@ -206,6 +215,9 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	q, ok := b.Players.ByID(created.ID)
 	if !ok || q.Position() != pos || q.Name != "저장" || q.Score() != 7 || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
 		t.Fatalf("restored %+v", q)
+	}
+	if !reflect.DeepEqual(q.Items(), itemsBefore) {
+		t.Fatalf("items %+v != %+v", q.Items(), itemsBefore)
 	}
 	if b.Crystals.Len() != crystalsBefore {
 		t.Fatalf("crystals %d != %d", b.Crystals.Len(), crystalsBefore)
