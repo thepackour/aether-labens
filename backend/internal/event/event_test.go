@@ -59,6 +59,12 @@ func TestOnlyPlayersInsideAfterOneMinuteTakePart(t *testing.T) {
 	if st := s.state(); st.Phase != Running || len(st.Players) != 2 || len(st.Crystals) != crystalsBase+2*crystalsPerPlayer {
 		t.Fatalf("after a minute: %+v", st)
 	}
+	if _, ok := friend.Achievements().Unlocked[player.Interference]; !ok {
+		t.Fatal("participant should unlock interference")
+	}
+	if len(late.Achievements().Unlocked) != 0 {
+		t.Fatal("outsider should not unlock anything")
+	}
 	for c := range s.now.crystals {
 		if c.X < 32 || c.X > 48 || c.Y < 32 || c.Y > 48 {
 			t.Fatalf("crystal outside the zone: %v", c)

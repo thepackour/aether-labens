@@ -26,6 +26,7 @@ type Player struct {
 	ColorMovesUsed int
 	ColorMovesDate *time.Time // 날짜만 쓴다(게임 시간대 기준)
 	items          Items
+	achievements   Achievements
 	connections    int
 	dirty          bool
 
@@ -69,6 +70,7 @@ func (p *Player) AddScore(n int) {
 	if n != 0 {
 		p.score += n
 		p.dirty = true
+		p.unlockByScore()
 	}
 }
 

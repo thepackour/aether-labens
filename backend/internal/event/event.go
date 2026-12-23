@@ -163,6 +163,7 @@ func (s *Service) begin(now time.Time) {
 	}
 	for _, p := range players {
 		e.entries = append(e.entries, &Entry{ID: p.ID, Name: p.Name})
+		p.Unlock(player.Interference)
 	}
 	e.phase, e.total, e.deadline = Running, e.kind.duration, now.Add(e.kind.duration)
 	e.kind.start(s)

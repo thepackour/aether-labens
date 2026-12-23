@@ -14,7 +14,6 @@ import type {
   ZoneCollectedEvent,
   ZoneEventState,
 } from '../api/types'
-import { atomOf } from './atom'
 import { CellType, cellType, cellValue } from './cell'
 import { ChunkStore, chunkKey, pointKey } from './ChunkStore'
 import { GameScene } from './GameScene'
@@ -184,11 +183,11 @@ export class GameController {
     this.updateHud({ me, thermalUntil: me.thermalMs > 0 ? performance.now() + me.thermalMs : 0 })
   }
 
-  /** 다른 플레이어가 내 빛나는 블록을 옮기거나 넣어 버렸을 때 다시 맞춘다. */
+  /** 내가 움직이지 않았는데 가진 것이나 업적이 바뀌었을 때 다시 맞춘다. 예: 다른 플레이어가 내 빛나는 블록을 옮겼다. */
   private async refreshItems() {
     try {
-      const { energy, glowing } = await api.me()
-      if (this.me) this.setMe({ ...this.me, energy, glowing, thermalMs: Math.max(0, this.hud.thermalUntil - performance.now()) })
+      const { energy, glowing, newAchievements } = await api.me()
+      if (this.me) this.setMe({ ...this.me, energy, glowing, newAchievements, thermalMs: Math.max(0, this.hud.thermalUntil - performance.now()) })
     } catch {
       // 다음 이동 응답에서 맞춰진다
     }
@@ -380,12 +379,13 @@ export class GameController {
     this.store.eventCrystals.clear()
     for (const c of state?.crystals ?? []) this.store.eventCrystals.add(pointKey(c.x, c.y))
     const zone = state && toZoneEvent(state, performance.now())
-    this.scene.setZone(over ? null : zone, zone?.players.some((p) => p.id === this.me?.id) ?? false)
+    const takingPart = zone?.players.some((p) => p.id === this.me?.id) ?? false
+    this.scene.setZone(over ? null : zone, takingPart)
     this.scene.syncCrystals()
     window.clearTimeout(this.zoneTimer)
     if (over) this.zoneTimer = window.setTimeout(() => this.updateHud({ zoneEvent: null }), RESULT_MS)
-    // 내가 연 이벤트가 취소되면 에너지가 돌아온다
-    if (state?.phase === 'cancelled') void this.refreshItems()
+    // 내가 연 이벤트가 취소되면 에너지가 돌아오고, 참가하면 업적을 달성한다
+    if (state?.phase === 'cancelled' || (state?.phase === 'running' && takingPart)) void this.refreshItems()
     this.updateHud({ zoneEvent: zone })
   }
 
@@ -452,14 +452,12 @@ export class GameController {
       const cell = this.store.getCell(block.x, block.y)
       const result = await api.moveBlock(block.x, block.y, direction)
       for (const c of result.changedCells) this.applyCell(c)
-      const before = atomOf(this.me?.score ?? 0)
-      const after = atomOf(result.me.score)
       this.setMe(result.me)
       if (result.scored) {
         this.select(null)
         if (cell !== undefined) this.scene.playGoal(result.to, cellValue(cell))
         this.scene.syncPlayers()
-        this.toast(after.number > before.number ? `${after.name}(${after.symbol}) 원자로 업그레이드!` : `점수 +${result.scored}`)
+        this.toast(`점수 +${result.scored}`) // 원소 업그레이드는 업적 알림이 알려 준다
         return
       }
       const moved = result.from.x !== result.to.x || result.from.y !== result.to.y
