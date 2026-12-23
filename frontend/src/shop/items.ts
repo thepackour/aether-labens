@@ -36,7 +36,7 @@ export const ITEMS: readonly ItemInfo[] = [
   energy('microwave', '초단파', '#ff9a4a', 2.4, '지금 있는 자리에서 랜덤 이벤트가 일어난다.'),
   energy('infrared', '적외선', '#ffd05a', 3.6, '1분 동안 색 블록을 밀면 멈출 자리가 열화상으로 보인다.'),
   energy('visible', '가시광선', '#7dff9b', 5.2, '입자와 궤도의 색, 주변 이펙트를 바꿀 때 쓴다.'),
-  energy('ultraviolet', '자외선', '#4fd8ff', 7.4, '주변 색 블록 하나가 빛난다. 그 블록을 색 칸에 넣으면 점수를 2점 얻는다.'),
+  energy('ultraviolet', '자외선', '#4fd8ff', 7.4, '주변 색 블록 하나가 빛난다. 색 칸에 넣으면 2점을 얻는다.'),
   energy('xray', 'X선', '#7f8dff', 10.4, '고른 칸으로 순간이동한다. 하루에 2번까지 쓸 수 있다.'),
   energy('gamma', '감마선', '#d77bff', 14.5, '하루 블록 이동 횟수가 1회 늘어난다. 사면 바로 적용된다.'),
 ]

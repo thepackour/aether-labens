@@ -163,7 +163,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   display: flex;
   flex-direction: column;
   width: min(1040px, 100%);
-  height: min(630px, 100%); /* 종류를 바꿔도 창 크기가 그대로이게 */
+  height: min(650px, 100%); /* 종류를 바꿔도 창 크기가 그대로이게 */
   padding: 20px 24px 16px;
   /* 모서리를 비스듬히 자른 계기판. 테두리도 같은 모양으로 잘리게 바탕을 두 겹으로 깐다 */
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
