@@ -81,67 +81,80 @@ function loadSaved() {
 </template>
 
 <style scoped>
-/* 게임을 가리지 않게 오른쪽 위에 띄운다. 떠 있는 동안에도 계속 움직일 수 있다. */
+/* 게임을 가리지 않게 오른쪽 위에 글자만 띄운다. 떠 있는 동안에도 계속 움직일 수 있다. */
 .card {
   position: absolute;
-  top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+  top: calc(max(12px, env(safe-area-inset-top)) + 56px);
   right: 12px;
   width: min(300px, calc(100% - 24px));
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(18, 8, 40, 0.94);
-  box-shadow: 0 0 32px rgba(62, 240, 255, 0.14);
+  --muted: var(--float-muted);
   text-align: center;
+  text-shadow: var(--float-shadow);
+  /* 바탕이 없으니 글자 사이로 보이는 블록을 그대로 누를 수 있게 한다 */
+  pointer-events: none;
 }
 h2 {
   margin: 0 0 6px;
-  font-size: 16px;
+  font-size: 18px;
   color: #fff;
 }
 p {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.6;
   color: var(--text);
   word-break: keep-all;
+}
+.card :deep(.google),
+button {
+  pointer-events: auto;
+}
+.card :deep(.google > div) {
+  text-shadow: none; /* 구글 버튼은 구글이 그린 모양 그대로 둔다 */
 }
 .row {
   display: flex;
   justify-content: center;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 button {
-  padding: 7px 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
+  padding: 10px 12px;
+  border: none;
+  background: none;
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow: inherit;
+}
+button:hover:not(:disabled),
+button:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 .primary {
-  border-color: transparent;
-  background: var(--neon);
-  color: #07020f;
-  font-weight: 700;
+  color: var(--neon);
 }
-.danger {
-  border-color: rgba(255, 107, 154, 0.5);
+.danger,
+.error {
   color: #ff6b9a;
 }
 .error {
   margin: 12px 0 0;
-  color: #ff6b9a;
 }
 @media (max-width: 480px) {
+  /* 아래쪽 알림·좌표 글자와 겹치지 않게 그 위에 둔다 */
   .card {
     top: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 12px;
+    margin: 0 auto;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px);
   }
 }
 </style>

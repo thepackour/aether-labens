@@ -8,10 +8,6 @@ defineEmits<{ leave: []; save: [] }>()
 
 const score = computed(() => props.state.me?.score ?? 0)
 const atom = computed(() => atomOf(score.value))
-const progress = computed(() => {
-  const { from, next } = atom.value
-  return next === null ? 100 : ((score.value - from) / (next - from)) * 100
-})
 
 const connectionLabel = computed(
   () =>
@@ -27,33 +23,32 @@ const connectionLabel = computed(
 <template>
   <div class="hud">
     <div class="top">
-      <div v-if="state.me" class="chip" title="다음 원소까지 점수">
+      <div v-if="state.me" class="item" title="다음 원소까지 점수">
         <b>{{ atom.symbol }}</b>
         <span>{{ atom.name }}</span>
-        <span class="progress"><span :style="{ width: `${progress}%` }" /></span>
         <span class="muted">{{ score }}<template v-if="atom.next !== null"> / {{ atom.next }}</template></span>
       </div>
-      <div class="chip">
-        <span class="diamond" />
+      <div class="item">
+        <span class="crystal">결정</span>
         <b>{{ state.me?.crystals ?? 0 }}</b>
       </div>
-      <div class="chip" title="오늘 남은 색상 블록 이동 횟수">
-        <span class="block" />
+      <div class="item" title="오늘 남은 색상 블록 이동 횟수">
+        <span class="block">블록 이동</span>
         <b>{{ state.me?.colorMovesLeft ?? '-' }}</b>
         <span class="muted">/ {{ state.world?.dailyColorMoves ?? '-' }}</span>
       </div>
-      <div class="chip muted">주변 {{ state.nearbyPlayers }}명</div>
-      <div class="chip muted" :class="state.connection">● {{ connectionLabel }}</div>
+      <div class="item muted">주변 {{ state.nearbyPlayers }}명</div>
+      <div class="item" :class="state.connection">{{ connectionLabel }}</div>
       <div class="actions">
-        <button v-if="canSave && state.me && !state.me.googleLinked" class="chip save" @click="$emit('save')">
+        <button v-if="canSave && state.me && !state.me.googleLinked" class="save" @click="$emit('save')">
           진행도 저장
         </button>
-        <button class="chip" @click="$emit('leave')">나가기</button>
+        <button @click="$emit('leave')">나가기</button>
       </div>
     </div>
     <div class="bottom">
       <span v-if="state.me" class="muted">({{ state.me.x }}, {{ state.me.y }})</span>
-      <span v-if="state.selectedBlock" class="hint">색상 블록 선택됨: 방향을 누르면 블록이 미끄러져요 · Esc 로 취소</span>
+      <span v-if="state.selectedBlock">색상 블록 선택됨: 방향을 누르면 블록이 미끄러져요 · Esc 로 취소</span>
     </div>
     <transition name="fade">
       <div v-if="state.message" class="toast">{{ state.message }}</div>
@@ -70,38 +65,49 @@ const connectionLabel = computed(
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: var(--float-shadow);
 }
 .top,
 .bottom {
   display: flex;
-  gap: 8px;
+  gap: 4px 18px;
   flex-wrap: wrap;
   align-items: center;
 }
-.chip {
+.item {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel);
-  font-size: 13px;
-  color: var(--text);
-  backdrop-filter: blur(4px);
 }
 .actions {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   margin-left: auto;
   pointer-events: auto;
 }
+button {
+  /* 글자만 보이지만 손가락으로 누를 자리는 남긴다 */
+  padding: 10px 8px;
+  border: none;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  text-shadow: inherit;
+}
+button:hover,
+button:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .save {
-  border-color: var(--neon);
   color: var(--neon);
 }
 .muted {
-  color: var(--muted);
+  color: var(--float-muted);
 }
 .open {
   color: #6bff8f;
@@ -113,49 +119,19 @@ const connectionLabel = computed(
 .closed {
   color: #ff6b9a;
 }
-.progress {
-  width: 56px;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  overflow: hidden;
-}
-.progress > span {
-  display: block;
-  height: 100%;
-  background: #7ff3ff;
-  transition: width 0.3s;
-}
-.diamond {
-  width: 10px;
-  height: 10px;
-  background: #c7a6ff;
-  transform: rotate(45deg);
-  box-shadow: 0 0 8px #c7a6ff;
+.crystal {
+  color: #c7a6ff;
 }
 .block {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: #ff4fd8;
-  box-shadow: 0 0 8px #ff4fd8;
-}
-.hint {
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.1);
-  font-size: 13px;
+  color: #ff7fe2;
 }
 .toast {
   position: absolute;
   left: 50%;
   bottom: 64px;
   transform: translateX(-50%);
-  padding: 8px 14px;
-  border-radius: 8px;
-  background: rgba(10, 4, 24, 0.88);
-  border: 1px solid var(--line);
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 700;
   white-space: nowrap;
 }
 .fade-enter-active,
