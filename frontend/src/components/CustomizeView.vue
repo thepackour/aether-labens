@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { api, ApiError } from '../api/client'
 import type { MyPlayer } from '../api/types'
 import { ELECTRON_COLOR, NEUTRON_COLOR } from '../game/AtomView'
-import { LOOK_COLORS, LOOK_EFFECTS, lookCost, sameLook, type LookSlot } from '../game/look'
+import { LOOK_COLORS, LOOK_EFFECTS, LOOK_TRAILS, lookCost, sameLook, type LookSlot } from '../game/look'
 import { colorOf, Palette } from '../game/palette'
 import AtomPreview from './AtomPreview.vue'
 import ConsolePanel from './ConsolePanel.vue'
@@ -14,13 +14,14 @@ const emit = defineEmits<{ close: []; shop: []; applied: [me: MyPlayer] }>()
 
 const baseColor = colorOf(Palette.players, props.me.colorIndex)
 
-/** 꾸밀 곳과 그 기본색. 이펙트는 색이 아니라 종류를 고른다. */
-const SLOTS: { id: LookSlot; name: string; color?: number }[] = [
+/** 꾸밀 곳. 색을 고르는 곳은 기본색을, 종류를 고르는 곳은 이름 목록을 가진다(첫 번째가 기본). */
+const SLOTS: { id: LookSlot; name: string; color?: number; kinds?: string[] }[] = [
   { id: 'proton', name: '양성자', color: baseColor },
   { id: 'neutron', name: '중성자', color: NEUTRON_COLOR },
   { id: 'electron', name: '전자', color: ELECTRON_COLOR },
   { id: 'orbit', name: '궤도', color: ELECTRON_COLOR },
-  { id: 'effect', name: '이펙트' },
+  { id: 'effect', name: '이펙트', kinds: ['없음', ...LOOK_EFFECTS] },
+  { id: 'trail', name: '이동', kinds: ['기본', ...LOOK_TRAILS] },
 ]
 
 const slot = ref(SLOTS[0]!)
@@ -63,7 +64,7 @@ async function apply() {
     </template>
 
     <div class="body">
-      <AtomPreview class="stage" :color="baseColor" :element="me.element" :electrons="me.electrons" :look="draft" />
+      <AtomPreview class="stage" :color="baseColor" :element="me.element" :electrons="me.electrons" :look="draft" :moving="slot.id === 'trail'" />
 
       <div class="controls">
         <nav role="tablist" aria-label="꾸밀 곳">
@@ -80,12 +81,12 @@ async function apply() {
         </nav>
 
         <div class="choices" role="tabpanel">
-          <div v-if="slot.id === 'effect'" class="effects" role="radiogroup" aria-label="이펙트">
+          <div v-if="slot.kinds" class="effects" role="radiogroup" :aria-label="slot.name">
             <button
-              v-for="(name, i) in ['없음', ...LOOK_EFFECTS]"
+              v-for="(name, i) in slot.kinds"
               :key="name"
               role="radio"
-              :aria-checked="draft.effect === i"
+              :aria-checked="draft[slot.id] === i"
               @click="pick(i)"
             >
               {{ name }}
@@ -261,7 +262,7 @@ footer {
   color: var(--muted);
   cursor: default;
 }
-@media (max-width: 620px) {
+@media (max-width: 760px) {
   .body {
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
     gap: 4px;

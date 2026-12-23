@@ -20,6 +20,8 @@ export interface Look {
   electron: number
   orbit: number
   effect: number
+  /** 이동 빛 모양 */
+  trail: number
 }
 
 export interface PlayerInfo {
