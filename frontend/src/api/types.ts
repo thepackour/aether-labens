@@ -26,6 +26,8 @@ export interface PlayerInfo {
 export interface MyPlayer extends PlayerInfo {
   crystals: number
   colorMovesLeft: number
+  /** 구글 계정에 저장된 플레이어인지. 아니면 이 기기에만 있는 게스트다. */
+  googleLinked: boolean
   token?: string | null
 }
 

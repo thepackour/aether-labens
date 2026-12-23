@@ -54,6 +54,13 @@ export const api = {
   chunk: (cx: number, cy: number) => request<ChunkData>('GET', `/api/world/chunks/${cx}/${cy}`),
   createPlayer: (name: string) => request<MyPlayer>('POST', '/api/players', { name }),
   me: () => request<MyPlayer>('GET', '/api/players/me'),
+  authConfig: () => request<{ googleClientId: string }>('GET', '/api/auth/config'),
+  /** 구글 계정에 저장된 진행도를 불러온다. 처음 온 계정이면 name 으로 새로 만든다. */
+  googleLogin: (credential: string, name?: string) =>
+    request<MyPlayer>('POST', '/api/auth/google/login', { credential, name }),
+  /** 지금 게스트의 진행도를 구글 계정에 저장한다. */
+  googleLink: (credential: string) => request<MyPlayer>('POST', '/api/auth/google/link', { credential }),
+  logout: () => request<unknown>('POST', '/api/auth/logout'),
   movePlayer: (direction: Direction) => request<MoveResult>('POST', '/api/moves/player', { direction }),
   moveBlock: (x: number, y: number, direction: Direction) =>
     request<MoveResult>('POST', '/api/moves/block', { x, y, direction }),

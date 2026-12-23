@@ -174,7 +174,8 @@ backend/
 ├── cmd/server        진입점. `server healthcheck` 는 컨테이너 상태 확인용
 └── internal
     ├── world         맵·청크·칸 인코딩, 고정 맵 생성(DB 에 없는 청크만), 단일 명령 큐(Queue)
-    ├── player        플레이어 생성·인증(토큰)·접속 상태
+    ├── player        플레이어 생성·인증(토큰)·구글 계정 연결·접속 상태
+    ├── auth          구글 ID 토큰 확인(서명·발급자·client ID·만료)
     ├── movement      미끄러짐 계산(Slide), 플레이어 이동, 색상 블록 이동
     ├── crystal       재화(에테르 결정) 위치, 매일 0시 재생성
     ├── realtime      SSE 이벤트 ID·재전송 버퍼·청크 주변 필터
@@ -200,12 +201,29 @@ backend/
 | GET | `/api/world/chunks/{cx}/{cy}` | 청크 1024바이트(Base64), 재화, 그 청크의 플레이어, 스냅샷 시점 이벤트 ID |
 | POST | `/api/players` | 닉네임으로 플레이어 생성, 토큰 발급 |
 | GET | `/api/players/me` | 내 정보 (`Authorization: Bearer {token}`) |
+| GET | `/api/auth/config` | 구글 버튼용 client ID (설정이 없으면 빈 값) |
+| POST | `/api/auth/google/login` | `{ "credential", "name"? }` 구글 계정의 진행도로 로그인, 새 토큰 발급. 처음 온 계정은 `name` 이 있어야 새로 만든다 |
+| POST | `/api/auth/google/link` | `{ "credential" }` 지금 게스트의 진행도를 구글 계정에 저장 |
+| POST | `/api/auth/logout` | 이 기기의 토큰만 폐기 |
 | POST | `/api/moves/player` | `{ "direction": "UP" }` 내 캐릭터 미끄러뜨리기 |
 | POST | `/api/moves/block` | `{ "x", "y", "direction" }` 카메라 안 색상 블록 미끄러뜨리기 |
 | GET | `/api/stream?token=` | SSE. `player-joined`, `player-left`, `player-moved`, `cell-changed`, `block-moved`, `resync` |
 
 칸 종류 번호(상위 4비트)는 빈칸 0, 벽 1, 금 간 블록 2, 색상 블록 3 으로 정했습니다. 재화는 칸 데이터와 따로 둡니다.
 색상 블록은 재화가 놓인 칸 앞에서도 멈추고, 금 간 블록에 부딪히면 플레이어와 똑같이 내구도를 깎습니다.
+
+### 로그인: 게스트 먼저, 구글은 나중에
+
+1. 닉네임만 넣으면 게스트로 바로 시작합니다. 게스트는 브라우저에 저장된 토큰으로만 이어 할 수 있습니다.
+2. 헬륨이 되면 한 번 "진행도 저장하기"를 권하고, 화면 위 버튼으로는 언제든 저장할 수 있습니다. 게스트가 점수를 두고 나가려 할 때도 물어봅니다. 상점이 생기면 처음 쓸 때도 권합니다.
+3. 구글로 로그인하면 쓰던 게스트에 계정이 연결되어 점수와 원소가 그대로 남습니다. 다른 기기에서는 시작 화면의 구글 버튼으로 불러옵니다(최근 로그인한 10대까지).
+4. 연결하려는 구글 계정에 이미 다른 진행도가 있으면 합치지 않고, 그 진행도를 불러올지 묻습니다(불러오면 지금 게스트 진행도는 버립니다).
+
+구글에서는 계정 고유 번호(`sub`)만 저장하고 이메일·이름은 저장하지 않습니다.
+프론트는 [Google Identity Services](https://developers.google.com/identity/gsi/web/guides/overview) 버튼으로 ID 토큰을 받고, 백엔드가 구글 공개 키로 확인합니다. client secret 은 쓰지 않습니다.
+
+켜려면 [Google Auth Platform → Clients](https://console.developers.google.com/auth/clients)에서 **Web application** 클라이언트를 만들고 Authorized JavaScript origins 에
+`https://aether-labens.sublumen.xyz`, `http://localhost`, `http://localhost:5173` 을 넣은 뒤, client ID 를 저장소 Actions Variables 의 `GOOGLE_CLIENT_ID` 로 등록합니다.
 
 ### 로컬 실행
 
@@ -234,6 +252,7 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 | `GAME_ALLOWED_ORIGINS` | (없음) | 프론트를 다른 도메인에서 띄울 때 CORS 허용 주소 |
 | `DB_URL` | (없음, 메모리만) | 예: `jdbc:mysql://10.0.1.23:3306/aether_labens`. `user:pass@tcp(host:3306)/db` 형식도 됨 |
 | `DB_USERNAME` / `DB_PASSWORD` | (없음) | 서버에서는 HeatWave 게임용 계정 |
+| `GOOGLE_CLIENT_ID` | (없음, 게스트만) | 구글 로그인용 OAuth 클라이언트 ID |
 | `GAME_SNAPSHOT_INTERVAL_MS` | `3000` | 바뀐 상태를 DB 에 쓰는 주기 |
 | `VITE_API_BASE` | (없음) | 프론트 빌드 시 API 주소. 비우면 같은 도메인의 `/api` |
 
@@ -244,7 +263,7 @@ Docker 로 한 번에 띄우려면 루트에서 `docker compose up --build` 후 
 - 프론트 이미지는 nginx 가 정적 파일을 서빙하고 `/api` 를 백엔드로 넘깁니다(SSE 는 버퍼링 끔).
 - 서버 배포에 필요한 값(저장소 Secrets 또는 `production` environment Secrets). 없으면 배포 단계가 무엇이 빠졌는지 알려 주며 실패합니다.
   - Secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, (선택) `DEPLOY_PORT`
-  - Variables: (선택) `DEPLOY_PATH`(기본 `~/sublumen/aether-labens`)
+  - Variables: (선택) `DEPLOY_PATH`(기본 `~/sublumen/aether-labens`), `GOOGLE_CLIENT_ID`(없으면 구글 로그인 없이 배포)
 
 ### 서버 배포 (aether-labens.sublumen.xyz)
 
@@ -305,6 +324,7 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
 - [x] 금 간 블록, 색상 블록
 - [x] 재화 (매일 0시 재생성)
 - [x] 원자 캐릭터와 업그레이드
+- [x] 게스트 시작과 구글 로그인
 - [ ] 점수 획득 규칙
 - [ ] 아이템
 - [x] DB 저장 (MySQL, 주기 저장)

@@ -3,8 +3,8 @@ import { computed } from 'vue'
 import { atomOf } from '../game/atom'
 import type { HudState } from '../game/GameController'
 
-const props = defineProps<{ state: HudState }>()
-defineEmits<{ leave: [] }>()
+const props = defineProps<{ state: HudState; canSave: boolean }>()
+defineEmits<{ leave: []; save: [] }>()
 
 const score = computed(() => props.state.me?.score ?? 0)
 const atom = computed(() => atomOf(score.value))
@@ -44,7 +44,12 @@ const connectionLabel = computed(
       </div>
       <div class="chip muted">주변 {{ state.nearbyPlayers }}명</div>
       <div class="chip muted" :class="state.connection">● {{ connectionLabel }}</div>
-      <button class="chip leave" @click="$emit('leave')">나가기</button>
+      <div class="actions">
+        <button v-if="canSave && state.me && !state.me.googleLinked" class="chip save" @click="$emit('save')">
+          진행도 저장
+        </button>
+        <button class="chip" @click="$emit('leave')">나가기</button>
+      </div>
     </div>
     <div class="bottom">
       <span v-if="state.me" class="muted">({{ state.me.x }}, {{ state.me.y }})</span>
@@ -85,9 +90,15 @@ const connectionLabel = computed(
   color: var(--text);
   backdrop-filter: blur(4px);
 }
-.leave {
+.actions {
+  display: flex;
+  gap: 8px;
   margin-left: auto;
   pointer-events: auto;
+}
+.save {
+  border-color: var(--neon);
+  color: var(--neon);
 }
 .muted {
   color: var(--muted);

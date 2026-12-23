@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import GoogleButton from './GoogleButton.vue'
 
-const emit = defineEmits<{ start: [name: string] }>()
-defineProps<{ busy: boolean; error: string | null }>()
+const emit = defineEmits<{ start: [name: string]; google: [credential: string]; cancelGoogle: [] }>()
+defineProps<{ busy: boolean; error: string | null; googleClientId: string; namingGoogleAccount: boolean }>()
 
 const name = ref('')
 
@@ -21,11 +22,19 @@ function submit() {
         방향을 고르면 무언가에 부딪힐 때까지 멈추지 않고 미끄러집니다.<br />
         모두가 같은 차원을 떠돌고 있어요.
       </p>
+      <p v-if="namingGoogleAccount" class="naming">처음 오셨네요! 닉네임을 정하면 바로 시작해요.</p>
       <form @submit.prevent="submit">
         <input v-model="name" maxlength="16" placeholder="닉네임" autofocus :disabled="busy" />
         <button type="submit" :disabled="busy || !name.trim()">{{ busy ? '접속 중…' : '차원에 들어가기' }}</button>
       </form>
-      <p v-if="error" class="error">{{ error }}</p>
+      <button v-if="namingGoogleAccount" class="link" :disabled="busy" @click="emit('cancelGoogle')">
+        구글 계정 없이 시작하기
+      </button>
+      <div v-else-if="googleClientId" class="google">
+        <p>저장한 진행도가 있다면</p>
+        <GoogleButton :client-id="googleClientId" @credential="(c) => emit('google', c)" />
+      </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
       <ul class="help">
         <li><b>방향키 / WASD / 스와이프</b> 미끄러지기</li>
         <li><b>색상 블록 클릭</b> 선택한 뒤 방향을 누르면 블록이 미끄러져요 (하루 횟수 제한)</li>
@@ -40,6 +49,7 @@ function submit() {
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* 좁은 화면에서 패널이 밖으로 넘치지 않게 */
   place-items: center;
   background:
     radial-gradient(circle at 30% 20%, rgba(122, 92, 255, 0.18), transparent 45%),
@@ -104,6 +114,28 @@ button {
 button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.naming {
+  margin: 20px 0 -8px;
+  color: var(--neon);
+  font-size: 14px;
+}
+.google {
+  margin-top: 16px;
+}
+.google p {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.link {
+  margin-top: 12px;
+  padding: 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: underline;
 }
 .error {
   color: #ff6b9a;

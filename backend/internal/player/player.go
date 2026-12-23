@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 // Player 는 명령 큐 안에서만 바꾼다. 위치는 SSE 필터가 다른 고루틴에서 읽으므로 atomic 으로 둔다.
 type Player struct {
 	ID         string
-	TokenHash  string // 토큰 원문은 저장하지 않고 SHA-256 해시만 둔다
+	TokenHash  string // 처음 만들 때 준 토큰. 원문은 저장하지 않고 SHA-256 해시만 둔다
 	Name       string
 	ColorIndex int
 
@@ -25,7 +26,16 @@ type Player struct {
 	ColorMovesDate *time.Time // 날짜만 쓴다(게임 시간대 기준)
 	connections    int
 	dirty          bool
+
+	// GoogleSub 는 연결한 구글 계정의 고유 번호다. 비어 있으면 게스트다.
+	GoogleSub string
+	// sessions 는 구글 로그인으로 받은 토큰 해시들이다(오래된 것부터). 기기마다 하나씩 생긴다.
+	sessions      []string
+	sessionsDirty bool
 }
+
+// maxSessions 를 넘으면 가장 오래된 기기부터 로그아웃된다.
+const maxSessions = 10
 
 func New(id, tokenHash, name string, colorIndex int, pos world.Point) *Player {
 	p := &Player{ID: id, TokenHash: tokenHash, Name: name, ColorIndex: colorIndex, dirty: true}
@@ -111,6 +121,22 @@ func (p *Player) TakeDirty() bool {
 }
 
 func (p *Player) MarkDirty() { p.dirty = true }
+
+func (p *Player) Sessions() []string { return slices.Clone(p.sessions) }
+
+// RestoreAccount 는 DB 에서 불러올 때 쓴다.
+func (p *Player) RestoreAccount(googleSub string, sessions []string) {
+	p.GoogleSub, p.sessions = googleSub, sessions
+}
+
+// TakeSessionsDirty 는 로그인 토큰 목록을 다시 저장해야 하는지 돌려준다. 이동할 때마다 쓰지 않으려고 따로 둔다.
+func (p *Player) TakeSessionsDirty() bool {
+	was := p.sessionsDirty
+	p.sessionsDirty = false
+	return was
+}
+
+func (p *Player) MarkSessionsDirty() { p.sessionsDirty, p.dirty = true, true }
 
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))

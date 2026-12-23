@@ -78,6 +78,14 @@ export class GameController {
     this.stream.open()
   }
 
+  /** 구글 계정에 저장했다. 위치·점수는 그대로라 표시만 바꾼다. */
+  markGoogleLinked() {
+    if (!this.me) return
+    this.me = { ...this.me, googleLinked: true }
+    this.updateHud({ me: this.me })
+    this.toast('진행도를 구글 계정에 저장했어요')
+  }
+
   stop() {
     this.stream?.close()
     this.unbindInput?.()

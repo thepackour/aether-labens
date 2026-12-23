@@ -1,6 +1,7 @@
 package player
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/thepackour/aether-labens/backend/internal/world"
@@ -12,6 +13,7 @@ type Repository struct {
 	mu        sync.RWMutex
 	byID      map[string]*Player
 	byToken   map[string]*Player
+	byGoogle  map[string]*Player
 	occupancy map[world.Point]*Player
 }
 
@@ -19,6 +21,7 @@ func NewRepository() *Repository {
 	return &Repository{
 		byID:      map[string]*Player{},
 		byToken:   map[string]*Player{},
+		byGoogle:  map[string]*Player{},
 		occupancy: map[world.Point]*Player{},
 	}
 }
@@ -28,6 +31,60 @@ func (r *Repository) Save(p *Player) {
 	defer r.mu.Unlock()
 	r.byID[p.ID] = p
 	r.byToken[p.TokenHash] = p
+	for _, h := range p.sessions {
+		r.byToken[h] = p
+	}
+	if p.GoogleSub != "" {
+		r.byGoogle[p.GoogleSub] = p
+	}
+}
+
+func (r *Repository) ByGoogleSub(sub string) (*Player, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	p, ok := r.byGoogle[sub]
+	return p, ok
+}
+
+// LinkGoogle 은 구글 계정을 연결한다. 이미 쓰이는 계정인지는 부르는 쪽이 큐 안에서 먼저 확인한다.
+func (r *Repository) LinkGoogle(p *Player, sub string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p.GoogleSub = sub
+	p.MarkDirty()
+	r.byGoogle[sub] = p
+}
+
+// AddSession 은 새 기기의 토큰을 더한다.
+func (r *Repository) AddSession(p *Player, hash string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p.sessions = append(p.sessions, hash)
+	for len(p.sessions) > maxSessions {
+		delete(r.byToken, p.sessions[0])
+		p.sessions = p.sessions[1:]
+	}
+	r.byToken[hash] = p
+	p.MarkSessionsDirty()
+}
+
+// RevokeToken 은 토큰 하나를 못 쓰게 한다.
+func (r *Repository) RevokeToken(p *Player, hash string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.byToken[hash] != p {
+		return
+	}
+	delete(r.byToken, hash)
+	if p.TokenHash == hash {
+		// 칸을 비울 수 없어서 아무도 모르는 토큰으로 바꿔 둔다
+		p.TokenHash = HashToken(NewToken())
+		r.byToken[p.TokenHash] = p
+		p.MarkDirty()
+		return
+	}
+	p.sessions = slices.DeleteFunc(p.sessions, func(h string) bool { return h == hash })
+	p.MarkSessionsDirty()
 }
 
 func (r *Repository) ByID(id string) (*Player, bool) {
