@@ -87,7 +87,13 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 	return out, err
 }
 
+// MoveBlock 은 정사각형 화면에서 블록을 민다.
 func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (MoveResponse, error) {
+	return s.MoveBlockOnScreen(p, block, d, 1)
+}
+
+// MoveBlockOnScreen 은 가로/세로 비율이 aspect 인 화면에 보이는 블록을 민다.
+func (s *Service) MoveBlockOnScreen(p *player.Player, block world.Point, d Direction, aspect float64) (MoveResponse, error) {
 	var out MoveResponse
 	err := s.Queue.Run(func() error {
 		if !p.Online() {
@@ -97,7 +103,7 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 		if !s.World.InBounds(block) || cell.Type() != world.Color {
 			return apperr.New(apperr.NotAColorBlock)
 		}
-		if !p.InView(block, s.ViewRadius) {
+		if !p.OnScreen(block, s.ViewRadius, aspect) {
 			return apperr.New(apperr.BlockOutOfView)
 		}
 		today := s.PlayerSvc.Today()

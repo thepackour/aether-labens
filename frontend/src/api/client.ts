@@ -62,8 +62,9 @@ export const api = {
   googleLink: (credential: string) => request<MyPlayer>('POST', '/api/auth/google/link', { credential }),
   logout: () => request<unknown>('POST', '/api/auth/logout'),
   movePlayer: (direction: Direction) => request<MoveResult>('POST', '/api/moves/player', { direction }),
-  moveBlock: (x: number, y: number, direction: Direction) =>
-    request<MoveResult>('POST', '/api/moves/block', { x, y, direction }),
+  /** aspect 는 화면의 가로/세로 비율. 서버가 화면에 보이는 블록인지 판단할 때 쓴다. */
+  moveBlock: (x: number, y: number, direction: Direction, aspect: number) =>
+    request<MoveResult>('POST', '/api/moves/block', { x, y, direction, aspect }),
   shop: () => request<ShopData>('GET', '/api/shop'),
   /** 산 양성자와 중성자로 다음 원소가 된다. */
   fuse: () => request<ShopData>('POST', '/api/fusion'),

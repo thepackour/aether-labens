@@ -435,7 +435,7 @@ export class GameController {
     try {
       const cell = this.store.getCell(block.x, block.y)
       const before = this.me?.score ?? 0
-      const result = await api.moveBlock(block.x, block.y, direction)
+      const result = await api.moveBlock(block.x, block.y, direction, this.scene.aspect)
       for (const c of result.changedCells) this.applyCell(c)
       this.setMe(result.me)
       if (result.scored) {
