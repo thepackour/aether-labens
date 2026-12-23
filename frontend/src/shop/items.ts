@@ -29,16 +29,16 @@ export const ITEMS: readonly ItemInfo[] = [
     category: 'particle',
     name: '전자',
     color: '#8fe9ff',
-    description: '캐릭터 주위를 맴돌고 카메라가 조금 넓어져요. 원자 번호만큼만 가질 수 있어요.',
+    description: '캐릭터 주위를 맴돌고 카메라가 조금 넓어진다. 원자 번호만큼만 가질 수 있다.',
   },
   // 긴 파장부터 짧은 파장 순서
-  energy('radio', '전파', '#ff5d6c', 1.5, '블록 이동 횟수를 5회 채워요. 최대 횟수는 넘지 않아요.'),
-  energy('microwave', '초단파', '#ff9a4a', 2.4, '지금 있는 자리에서 랜덤 이벤트가 일어나요.'),
-  energy('infrared', '적외선', '#ffd05a', 3.6, '1분 동안 색 블록을 밀면 멈출 자리가 열화상으로 보여요.'),
-  energy('visible', '가시광선', '#7dff9b', 5.2, '입자와 궤도의 색, 주변 이펙트를 바꿀 때 써요.'),
-  energy('ultraviolet', '자외선', '#4fd8ff', 7.4, '주변 색 블록 하나가 빛나요. 그 블록을 색 칸에 넣으면 점수 +2.'),
-  energy('xray', 'X선', '#7f8dff', 10.4, '고른 칸으로 순간이동해요. 하루에 2번까지 쓸 수 있어요.'),
-  energy('gamma', '감마선', '#d77bff', 14.5, '하루 블록 이동 횟수가 1회 늘어나요. 사면 바로 적용돼요.'),
+  energy('radio', '전파', '#ff5d6c', 1.5, '블록 이동 횟수를 5회 채운다. 최대 횟수는 넘지 않는다.'),
+  energy('microwave', '초단파', '#ff9a4a', 2.4, '지금 있는 자리에서 랜덤 이벤트가 일어난다.'),
+  energy('infrared', '적외선', '#ffd05a', 3.6, '1분 동안 색 블록을 밀면 멈출 자리가 열화상으로 보인다.'),
+  energy('visible', '가시광선', '#7dff9b', 5.2, '입자와 궤도의 색, 주변 이펙트를 바꿀 때 쓴다.'),
+  energy('ultraviolet', '자외선', '#4fd8ff', 7.4, '주변 색 블록 하나가 빛난다. 그 블록을 색 칸에 넣으면 점수를 2점 얻는다.'),
+  energy('xray', 'X선', '#7f8dff', 10.4, '고른 칸으로 순간이동한다. 하루에 2번까지 쓸 수 있다.'),
+  energy('gamma', '감마선', '#d77bff', 14.5, '하루 블록 이동 횟수가 1회 늘어난다. 사면 바로 적용된다.'),
 ]
 
 export const itemInfo = (id: string): ItemInfo => ITEMS.find((i) => i.id === id)!

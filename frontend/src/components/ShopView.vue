@@ -140,7 +140,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
       <p class="status" role="status" :class="{ error }">
         <template v-if="error">{{ error }} <button v-if="!shop" @click="load">다시 시도</button></template>
-        <template v-else-if="category === 'energy'">산 에너지는 게임 화면 오른쪽 아래에서 골라 써요.</template>
+        <template v-else-if="category === 'energy'">산 에너지는 게임 화면 오른쪽 아래에서 골라 쓴다.</template>
       </p>
     </div>
   </section>
