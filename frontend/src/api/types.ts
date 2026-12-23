@@ -171,8 +171,12 @@ export interface ZoneEntry {
   done: boolean
   /** 베팅: 건 블록 이동 횟수 */
   stake: number
-  /** 받은 보상. 베팅은 블록 이동 횟수, 나머지는 에테르 결정 */
+  /** 베팅: 건 에테르 결정 */
+  crystalStake: number
+  /** 받은 에테르 결정 */
   reward: number
+  /** 베팅: 받은 블록 이동 횟수 */
+  moveReward: number
 }
 
 /** 맵의 한 구역에서 열리는 이벤트. 1분 동안 모은 다음, 모인 사람끼리 진행한다. */
@@ -200,6 +204,9 @@ export interface ZoneEventState {
   rounds: number
   minPlayers: number
   maxStake: number
+  /** 결정을 거는 단위 */
+  crystalUnit: number
+  maxCrystalStake: number
 }
 
 export interface ZoneCollectedEvent {

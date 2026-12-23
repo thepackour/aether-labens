@@ -131,9 +131,9 @@ export class GameController {
     this.scene.syncPlayers()
   }
 
-  async bet(stake: number) {
+  async bet(stake: number, crystals: number) {
     try {
-      await api.bet(stake)
+      await api.bet(stake, crystals)
     } catch (e) {
       this.handleError(e)
     }

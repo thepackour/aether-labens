@@ -73,14 +73,15 @@ func init() {
 
 // Entry 는 참가자 한 명의 성적이다.
 type Entry struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Count int    `json:"count"` // 주운 결정 수나 이동 수
-	Par   int    `json:"par"`   // 최적 경로: 시작한 자리에서의 최단 이동 수
-	Done  bool   `json:"done"`  // 목표 칸에 멈췄는지
-	Stake int    `json:"stake"` // 베팅: 건 블록 이동 횟수
-	// Reward 는 받은 보상이다. 베팅은 블록 이동 횟수, 나머지는 에테르 결정이다.
-	Reward int `json:"reward"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Count        int    `json:"count"`        // 주운 결정 수나 이동 수
+	Par          int    `json:"par"`          // 최적 경로: 시작한 자리에서의 최단 이동 수
+	Done         bool   `json:"done"`         // 목표 칸에 멈췄는지
+	Stake        int    `json:"stake"`        // 베팅: 건 블록 이동 횟수
+	CrystalStake int    `json:"crystalStake"` // 베팅: 건 에테르 결정
+	Reward       int    `json:"reward"`       // 받은 에테르 결정
+	MoveReward   int    `json:"moveReward"`   // 베팅: 받은 블록 이동 횟수
 
 	order int // 목표 칸에 멈춘 순서
 }
@@ -103,8 +104,10 @@ type State struct {
 	Round    int           `json:"round"`    // 협동: 지금까지 성공한 횟수
 	Rounds   int           `json:"rounds"`
 	// MinPlayers 보다 적게 모이면 혼자서도 할 수 있는 다른 이벤트로 바뀐다.
-	MinPlayers int `json:"minPlayers"`
-	MaxStake   int `json:"maxStake"`
+	MinPlayers      int `json:"minPlayers"`
+	MaxStake        int `json:"maxStake"`
+	CrystalUnit     int `json:"crystalUnit"` // 결정을 거는 단위
+	MaxCrystalStake int `json:"maxCrystalStake"`
 }
 
 type Target struct {
@@ -383,7 +386,7 @@ func (s *Service) state() State {
 		LeftMs: max(0, time.Until(e.deadline).Milliseconds()), TotalMs: e.total.Milliseconds(),
 		Gathered: e.gathered, Players: make([]Entry, 0, len(e.entries)), Crystals: make([]world.Point, 0, len(e.crystals)),
 		Targets: make([]Target, 0, len(e.targets)), Round: e.round, Rounds: coopRounds,
-		MinPlayers: e.kind.minPlayers, MaxStake: maxStake}
+		MinPlayers: e.kind.minPlayers, MaxStake: maxStake, CrystalUnit: crystalUnit, MaxCrystalStake: maxCrystalStake}
 	for _, x := range e.entries {
 		st.Players = append(st.Players, *x)
 	}

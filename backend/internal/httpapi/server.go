@@ -151,12 +151,13 @@ func (s *Server) zoneEvent(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) bet(w http.ResponseWriter, r *http.Request, p *player.Player) {
 	var req struct {
-		Stake int `json:"stake"`
+		Stake    int `json:"stake"`
+		Crystals int `json:"crystals"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.Events.Bet(p, req.Stake); err != nil {
+	if err := s.Events.Bet(p, req.Stake, req.Crystals); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -5,7 +5,7 @@ import { kindName, kindRule, resultOf, rewardText, wayTo, wayToTarget, type Zone
 
 /** 구역 이벤트 안내: 남은 시간, 규칙, 구역이나 목표로 가는 방향, 베팅, 순위와 보상. */
 const props = defineProps<{ event: ZoneEvent; me: MyPlayer }>()
-const emit = defineEmits<{ bet: [stake: number] }>()
+const emit = defineEmits<{ bet: [moves: number, crystals: number] }>()
 
 const RANKS = 3
 
@@ -44,11 +44,14 @@ const ranking = computed(() =>
 const reward = computed(() => mine.value && rewardText(props.event.kind, mine.value))
 
 /** 서버가 알려 주기 전에도 누른 만큼 바로 보이게 따로 든다 */
-const stake = ref(mine.value?.stake ?? 0)
-const maxStake = computed(() => Math.min(props.event.maxStake, props.me.colorMovesLeft))
-function changeStake(by: number) {
-  stake.value += by
-  emit('bet', stake.value)
+const stake = ref({ moves: mine.value?.stake ?? 0, crystals: mine.value?.crystalStake ?? 0 })
+const stakeRows = computed(() => [
+  { key: 'moves' as const, name: '블록 이동', unit: '회', step: 1, max: Math.min(props.event.maxStake, props.me.colorMovesLeft) },
+  { key: 'crystals' as const, name: '에테르 결정', unit: '개', step: props.event.crystalUnit, max: Math.min(props.event.maxCrystalStake, props.me.crystals) },
+])
+function changeStake(key: 'moves' | 'crystals', by: number) {
+  stake.value[key] += by
+  emit('bet', stake.value.moves, stake.value.crystals)
 }
 </script>
 
@@ -70,12 +73,14 @@ function changeStake(by: number) {
       {{ event.players.length ? '베팅한 사람이 모자라다.' : '모인 사람이 없다.' }}
     </div>
     <div v-else-if="event.phase !== 'ended' && !mine" class="line">모인 사람끼리 진행 중</div>
-    <div v-else-if="event.phase === 'betting'" class="line stake">
-      <span>블록 이동</span>
-      <button aria-label="줄이기" :disabled="stake <= 0" @click="changeStake(-1)">−</button>
-      <b>{{ stake }}회</b>
-      <button aria-label="늘리기" :disabled="stake >= maxStake" @click="changeStake(1)">+</button>
-    </div>
+    <template v-else-if="event.phase === 'betting'">
+      <div v-for="row in stakeRows" :key="row.key" class="line stake">
+        <span>{{ row.name }}</span>
+        <button :aria-label="`${row.name} 줄이기`" :disabled="stake[row.key] <= 0" @click="changeStake(row.key, -row.step)">−</button>
+        <b>{{ stake[row.key] }}{{ row.unit }}</b>
+        <button :aria-label="`${row.name} 늘리기`" :disabled="stake[row.key] + row.step > row.max" @click="changeStake(row.key, row.step)">+</button>
+      </div>
+    </template>
 
     <div v-if="way" class="line way">
       <svg width="14" height="14" viewBox="-7 -7 14 14" :style="{ transform: `rotate(${way.angle}deg)` }" aria-hidden="true">
@@ -149,6 +154,10 @@ function changeStake(by: number) {
   color: var(--text);
 }
 /* 글자는 작아도 누르기 쉽게 자리를 넓게 잡는다 */
+.stake b {
+  min-width: 2.6em;
+  text-align: center;
+}
 .stake button {
   width: 36px;
   height: 36px;

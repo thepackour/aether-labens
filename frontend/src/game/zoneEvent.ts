@@ -4,7 +4,7 @@ import type { Point, ZoneEntry, ZoneEventState } from '../api/types'
 const KINDS: Record<string, { name: string; rule: string }> = {
   crystals: { name: '에테르 결정 이벤트', rule: '쏟아진 결정을 먼저 줍는다.' },
   path: { name: '최적 경로 이벤트', rule: '가장 적은 이동으로 목표 칸에 멈춘다.' },
-  bet: { name: '베팅 이벤트', rule: '블록 이동 횟수를 걸고 목표 칸에 먼저 멈춘다.' },
+  bet: { name: '베팅 이벤트', rule: '블록 이동이나 결정을 걸고 목표 칸에 먼저 멈춘다.' },
   coop: { name: '협동 이벤트', rule: '모든 발판에 동시에 멈춘다.' },
 }
 
@@ -14,14 +14,14 @@ export const kindRule = (kind: string) => KINDS[kind]?.rule ?? ''
 /** 순위표에 적을 성적 */
 export function resultOf(kind: string, p: ZoneEntry): string {
   if (kind === 'path') return p.done ? `${p.count}회 / 최단 ${p.par}회` : `${p.count}회`
-  if (kind === 'bet') return p.stake ? `${p.stake}회` : '-'
+  if (kind === 'bet') return [p.stake && `${p.stake}회`, p.crystalStake && `결정 ${p.crystalStake}`].filter(Boolean).join(' · ') || '-'
   return String(p.count)
 }
 
 /** 받은 보상. 결정 이벤트는 주운 개수가 곧 보상이라 따로 적지 않는다. */
 export function rewardText(kind: string, p: ZoneEntry): string | null {
-  if (p.reward === 0 || kind === 'crystals') return null
-  return kind === 'bet' ? `블록 이동 +${p.reward}` : `에테르 결정 +${p.reward}`
+  if (kind === 'crystals') return null
+  return [p.moveReward && `블록 이동 +${p.moveReward}`, p.reward && `에테르 결정 +${p.reward}`].filter(Boolean).join(' · ') || null
 }
 
 /** 아직 아무도 멈추지 않은 목표 칸 가운데 가장 가까운 칸까지의 거리와 방향 */

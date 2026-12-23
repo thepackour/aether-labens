@@ -142,7 +142,7 @@ onBeforeUnmount(() => {
       @achievements="panel = 'achievements'"
     />
     <Transition name="slide">
-      <EventPanel v-if="hud.me && hud.zoneEvent" :key="hud.zoneEvent.id" :event="hud.zoneEvent" :me="hud.me" @bet="(n) => controller?.bet(n)" />
+      <EventPanel v-if="hud.me && hud.zoneEvent" :key="hud.zoneEvent.id" :event="hud.zoneEvent" :me="hud.me" @bet="(moves, crystals) => controller?.bet(moves, crystals)" />
     </Transition>
     <EnergyPicker
       v-if="hud.me"
@@ -243,7 +243,7 @@ onBeforeUnmount(() => {
 /* 이벤트 안내가 같은 자리에 떠 있으면 그 아래로 내린다 */
 @media (min-width: 481px) {
   .below {
-    margin-top: 140px;
+    margin-top: 170px;
   }
 }
 .shop-enter-active,

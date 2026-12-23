@@ -86,20 +86,20 @@ func TestBetWinnerTakesEveryStake(t *testing.T) {
 		t.Fatalf("got %+v", s.state())
 	}
 	for p, n := range map[*player.Player]int{a: 5, b: 3} {
-		if err := s.Bet(p, n); err != nil {
+		if err := s.Bet(p, n, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var ae *apperr.Error
 	c.AddColorMoves(s.PlayerSvc.Today(), -9)
-	if err := s.Bet(c, 2); !errors.As(err, &ae) || ae.Code != apperr.NotEnoughMoves {
+	if err := s.Bet(c, 2, 0); !errors.As(err, &ae) || ae.Code != apperr.NotEnoughMoves {
 		t.Fatalf("got %v", err)
 	}
 	s.Tick(s.now.deadline)
 	if s.now.phase != Running || moves(s, a) != 5 || moves(s, b) != 7 {
 		t.Fatalf("phase %s, a %d, b %d", s.now.phase, moves(s, a), moves(s, b))
 	}
-	if err := s.Bet(a, 0); err == nil {
+	if err := s.Bet(a, 0, 0); err == nil {
 		t.Fatal("bet after the race started")
 	}
 	target := s.now.targets[0]
@@ -121,13 +121,38 @@ func TestBetGivesStakesBackWithoutAWinner(t *testing.T) {
 	} {
 		s := maze(t)
 		a, b := join(s, "a", pt(40, 40)), join(s, "b", pt(34, 34))
+		b.AddCrystals(25)
 		open(t, s, "bet")
-		_, _ = s.Bet(a, 5), s.Bet(b, 3)
+		_, _ = s.Bet(a, 5, 0), s.Bet(b, 3, 20)
 		s.Tick(s.now.deadline)
 		end(s)
-		if s.now != nil || moves(s, a) != 10 || moves(s, b) != 10 {
-			t.Fatalf("%s: a %d, b %d", name, moves(s, a), moves(s, b))
+		if s.now != nil || moves(s, a) != 10 || moves(s, b) != 10 || b.Crystals != 25 {
+			t.Fatalf("%s: a %d, b %d, b crystals %d", name, moves(s, a), moves(s, b), b.Crystals)
 		}
+	}
+}
+
+func TestBetCrystalsAlone(t *testing.T) {
+	s := maze(t)
+	a, b, c := join(s, "a", pt(40, 40)), join(s, "b", pt(34, 34)), join(s, "c", pt(46, 46))
+	a.AddCrystals(35)
+	b.AddCrystals(50)
+	c.AddCrystals(30)
+	open(t, s, "bet")
+	for _, n := range []int{-10, 15, 60, 40} { // 음수, 단위에 안 맞음, 최대보다 많음, 가진 것보다 많음
+		if s.Bet(a, 0, n) == nil {
+			t.Fatalf("bet of %d accepted", n)
+		}
+	}
+	_, _, _ = s.Bet(a, 0, 30), s.Bet(b, 0, 50), s.Bet(c, 0, 30)
+	c.AddCrystals(-20) // 거는 동안 상점에서 썼다
+	s.Tick(s.now.deadline)
+	if a.Crystals != 5 || b.Crystals != 0 || c.Crystals != 10 {
+		t.Fatalf("a %d, b %d, c %d", a.Crystals, b.Crystals, c.Crystals)
+	}
+	slideTo(s, a, s.now.targets[0])
+	if s.now != nil || a.Crystals != 85 || b.Crystals != 0 || moves(s, a) != 10 {
+		t.Fatalf("a %d, b %d, a moves %d", a.Crystals, b.Crystals, moves(s, a))
 	}
 }
 
@@ -136,7 +161,7 @@ func TestBetCancelledWithOneBettor(t *testing.T) {
 	a := join(s, "a", pt(40, 40))
 	join(s, "b", pt(34, 34))
 	open(t, s, "bet")
-	_ = s.Bet(a, 5)
+	_ = s.Bet(a, 5, 0)
 	s.Tick(s.now.deadline)
 	if s.now != nil || moves(s, a) != 10 {
 		t.Fatalf("event %v, moves %d", s.now, moves(s, a))
