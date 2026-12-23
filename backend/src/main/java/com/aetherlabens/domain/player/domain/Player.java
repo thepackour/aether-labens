@@ -72,6 +72,11 @@ public class Player {
         return crystals;
     }
 
+    /** 캐릭터 원소(수소 → 헬륨 → …)를 정하는 점수. 지금은 모은 재화 수가 곧 점수다. */
+    public int score() {
+        return crystals;
+    }
+
     public void addCrystals(int amount) {
         if (amount != 0) {
             this.crystals += amount;

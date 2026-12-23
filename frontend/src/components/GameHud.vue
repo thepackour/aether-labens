@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { atomOf } from '../game/atom'
 import type { HudState } from '../game/GameController'
 
 const props = defineProps<{ state: HudState }>()
 defineEmits<{ leave: [] }>()
+
+const score = computed(() => props.state.me?.score ?? 0)
+const atom = computed(() => atomOf(score.value))
+const progress = computed(() => {
+  const { from, next } = atom.value
+  return next === null ? 100 : ((score.value - from) / (next - from)) * 100
+})
 
 const connectionLabel = computed(
   () =>
@@ -19,6 +27,12 @@ const connectionLabel = computed(
 <template>
   <div class="hud">
     <div class="top">
+      <div v-if="state.me" class="chip" title="다음 원소까지 점수">
+        <b>{{ atom.symbol }}</b>
+        <span>{{ atom.name }}</span>
+        <span class="progress"><span :style="{ width: `${progress}%` }" /></span>
+        <span class="muted">{{ score }}<template v-if="atom.next !== null"> / {{ atom.next }}</template></span>
+      </div>
       <div class="chip">
         <span class="diamond" />
         <b>{{ state.me?.crystals ?? 0 }}</b>
@@ -87,6 +101,19 @@ const connectionLabel = computed(
 }
 .closed {
   color: #ff6b9a;
+}
+.progress {
+  width: 56px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.progress > span {
+  display: block;
+  height: 100%;
+  background: #7ff3ff;
+  transition: width 0.3s;
 }
 .diamond {
   width: 10px;

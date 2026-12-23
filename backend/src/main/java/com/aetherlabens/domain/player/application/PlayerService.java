@@ -99,7 +99,7 @@ public class PlayerService {
     /** @param token 생성할 때만 원문 토큰을 넘기고, 그 밖에는 null */
     public MyPlayerResponse toMyResponse(Player player, String token) {
         Point p = player.position();
-        return new MyPlayerResponse(player.id(), player.name(), player.colorIndex(), p.x(), p.y(),
+        return new MyPlayerResponse(player.id(), player.name(), player.colorIndex(), p.x(), p.y(), player.score(),
                 player.crystals(), player.colorMovesLeft(today(), properties.dailyColorMoves()),
                 token);
     }

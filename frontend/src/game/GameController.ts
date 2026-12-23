@@ -10,6 +10,7 @@ import type {
   Point,
   WorldInfo,
 } from '../api/types'
+import { atomOf } from './atom'
 import { CellType, cellType } from './cell'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { GameScene } from './GameScene'
@@ -175,7 +176,7 @@ export class GameController {
         if (e.id === this.me?.id) return // 내 이동은 응답으로 이미 그렸다
         for (const c of e.collected) this.store.takeCrystal(c.x, c.y)
         this.scene.syncCrystals()
-        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, x: e.from.x, y: e.from.y }
+        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, score: e.score, x: e.from.x, y: e.from.y }
         if (!this.store.players.has(e.id)) {
           this.store.players.set(e.id, info)
           this.scene.syncPlayers()
@@ -241,12 +242,15 @@ export class GameController {
       const result = await api.movePlayer(direction)
       for (const c of result.collected) this.store.takeCrystal(c.x, c.y)
       for (const c of result.changedCells) this.applyCell(c)
+      const before = atomOf(this.me?.score ?? 0)
+      const after = atomOf(result.me.score)
       this.me = result.me
       const info = this.store.players.get(result.me.id)
-      if (info) this.store.players.set(info.id, { ...info, x: result.to.x, y: result.to.y })
+      if (info) this.store.players.set(info.id, { ...info, score: result.me.score, x: result.to.x, y: result.to.y })
       if (result.collected.length) this.toast(`에테르 결정 +${result.collected.length}`)
       this.updateHud({ me: this.me })
       await new Promise<void>((resolve) => this.scene.animateMove(result.me.id, result.from, result.to, resolve))
+      if (after.number > before.number) this.toast(`${after.name}(${after.symbol}) 원자로 업그레이드!`)
       this.scene.syncCrystals()
       this.scene.syncPlayers()
       void this.ensureChunksAround(result.to)
@@ -307,7 +311,7 @@ export class GameController {
   }
 
   private toInfo(me: MyPlayer): PlayerInfo {
-    return { id: me.id, name: me.name, colorIndex: me.colorIndex, x: me.x, y: me.y }
+    return { id: me.id, name: me.name, colorIndex: me.colorIndex, score: me.score, x: me.x, y: me.y }
   }
 
   private updateHud(patch: Partial<HudState>) {

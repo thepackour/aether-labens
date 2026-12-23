@@ -77,6 +77,7 @@ public class MovementService {
             data.put("id", player.id());
             data.put("name", player.name());
             data.put("colorIndex", player.colorIndex());
+            data.put("score", player.score());
             data.put("from", from);
             data.put("to", result.end());
             data.put("collected", collected);

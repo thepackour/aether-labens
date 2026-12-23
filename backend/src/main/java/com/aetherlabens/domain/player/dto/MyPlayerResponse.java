@@ -7,6 +7,7 @@ public record MyPlayerResponse(
         int colorIndex,
         int x,
         int y,
+        int score,
         int crystals,
         int colorMovesLeft,
         String token

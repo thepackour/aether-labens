@@ -1,4 +1,5 @@
 import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
+import { AtomView } from './AtomView'
 import { GlowTrail } from './GlowTrail'
 import { WallTint } from './wallTint'
 import type { PlayerInfo, Point } from '../api/types'
@@ -34,6 +35,7 @@ interface ColorView {
 
 interface PlayerView {
   root: Container
+  atom: AtomView
   /** 화면에 그려지는 위치(칸 단위, 애니메이션 중엔 소수) */
   x: number
   y: number
@@ -329,6 +331,7 @@ export class GameScene {
       } else if (!view.anim) {
         view.x = player.x
         view.y = player.y
+        view.atom.setScore(player.score, this.time)
       }
       if (player.id === this.myId) {
         this.myCell = { x: player.x, y: player.y }
@@ -341,20 +344,17 @@ export class GameScene {
     const color = colorOf(Palette.players, player.colorIndex)
     const isMe = player.id === this.myId
     const root = new Container()
-    const glow = new Graphics().circle(0, 0, 15).fill({ color, alpha: 0.3 })
-    glow.blendMode = 'add'
-    const body = new Graphics().circle(0, 0, 10).fill(color).circle(0, 0, 4).fill(0xffffff)
-    root.addChild(glow, body)
-    if (isMe) root.addChild(new Graphics().circle(0, 0, 13).stroke({ width: 2, color: 0xffffff, alpha: 0.9 }))
+    const atom = new AtomView(color, isMe, player.score)
+    root.addChild(atom.root)
     const label = new Text({
       text: player.name,
       style: { fill: isMe ? 0xffffff : 0xcfc6ff, fontSize: 11, fontFamily: 'system-ui, sans-serif', fontWeight: '600' },
     })
     label.anchor.set(0.5, 1)
-    label.position.set(0, -16)
+    label.position.set(0, -18)
     root.addChild(label)
     this.playerLayer.addChild(root)
-    const view: PlayerView = { root, x: player.x, y: player.y }
+    const view: PlayerView = { root, atom, x: player.x, y: player.y }
     this.placePlayer(view)
     return view
   }
@@ -417,7 +417,7 @@ export class GameScene {
     const t = this.time
 
     // 이동 애니메이션
-    for (const view of this.playerViews.values()) {
+    for (const [id, view] of this.playerViews) {
       const anim = view.anim
       if (anim) {
         const k = Math.min(1, (t - anim.start) / anim.duration)
@@ -426,9 +426,13 @@ export class GameScene {
         view.y = anim.from.y + (anim.to.y - anim.from.y) * e
         if (k >= 1) {
           view.anim = undefined
+          // 업그레이드는 도착한 다음에 보여 준다
+          const player = this.store.players.get(id)
+          if (player) view.atom.setScore(player.score, t)
           anim.done()
         }
       }
+      view.atom.update(t)
       this.placePlayer(view)
     }
 

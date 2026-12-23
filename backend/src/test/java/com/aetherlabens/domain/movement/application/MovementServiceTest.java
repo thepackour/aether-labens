@@ -65,6 +65,7 @@ class MovementServiceTest {
         assertThat(response.to()).isEqualTo(new Point(44, 40));
         assertThat(response.collected()).containsExactly(new Point(42, 40));
         assertThat(player.crystals()).isEqualTo(1);
+        assertThat(response.me().score()).isEqualTo(1);
     }
 
     @Test
