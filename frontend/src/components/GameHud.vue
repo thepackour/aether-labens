@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { atomOf } from '../game/atom'
 import type { HudState } from '../game/GameController'
 
 const props = defineProps<{ state: HudState; canSave: boolean }>()
-defineEmits<{ leave: []; save: [] }>()
+defineEmits<{ leave: []; save: []; shop: [] }>()
 
 const score = computed(() => props.state.me?.score ?? 0)
 const atom = computed(() => atomOf(score.value))
@@ -12,6 +12,12 @@ const progress = computed(() => {
   const { from, next } = atom.value
   return next === null ? 100 : ((score.value - from) / (next - from)) * 100
 })
+
+const now = ref(performance.now())
+let clock: number | undefined
+onMounted(() => (clock = window.setInterval(() => (now.value = performance.now()), 250)))
+onBeforeUnmount(() => window.clearInterval(clock))
+const thermalSeconds = computed(() => Math.max(0, Math.ceil((props.state.thermalUntil - now.value) / 1000)))
 
 const connectionLabel = computed(
   () =>
@@ -47,11 +53,12 @@ const connectionLabel = computed(
       <div class="item" title="오늘 남은 색상 블록 이동 횟수">
         <span class="block">블록 이동</span>
         <b>{{ state.me?.colorMovesLeft ?? '-' }}</b>
-        <span class="muted">/ {{ state.world?.dailyColorMoves ?? '-' }}</span>
+        <span class="muted">/ {{ state.me?.colorMovesMax ?? '-' }}</span>
       </div>
       <div class="item muted">주변 {{ state.nearbyPlayers }}명</div>
       <div class="item connection" :class="state.connection">{{ connectionLabel }}</div>
       <div class="actions">
+        <button v-if="state.me" class="shop" @click="$emit('shop')">상점</button>
         <button v-if="canSave && state.me && !state.me.googleLinked" class="save" @click="$emit('save')">
           진행도 저장
         </button>
@@ -60,6 +67,8 @@ const connectionLabel = computed(
     </div>
     <div class="bottom">
       <span v-if="state.me" class="muted">({{ state.me.x }}, {{ state.me.y }})</span>
+      <span v-if="thermalSeconds" class="thermal">열화상 {{ thermalSeconds }}초</span>
+      <span v-if="state.aiming">순간이동할 빈칸을 누르세요 · Esc 로 취소</span>
       <span v-if="state.selectedBlock">색상 블록 선택됨: 방향을 누르면 블록이 미끄러져요 · Esc 로 취소</span>
     </div>
     <transition name="fade">
@@ -97,6 +106,9 @@ const connectionLabel = computed(
   gap: 4px 18px;
   flex-wrap: wrap;
   align-items: center;
+}
+.bottom {
+  padding-right: 160px; /* 오른쪽 아래의 에너지 표시와 겹치지 않게 */
 }
 .item {
   display: inline-flex;
@@ -144,6 +156,12 @@ button:focus-visible {
   outline: none;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+.shop {
+  color: #c7a6ff;
+}
+.thermal {
+  color: #ffd05a;
 }
 .save {
   color: var(--neon);

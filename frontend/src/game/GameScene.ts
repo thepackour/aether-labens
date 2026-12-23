@@ -1,8 +1,10 @@
 import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
 import { AtomView } from './AtomView'
+import { FlareView } from './FlareView'
 import { GlowTrail } from './GlowTrail'
 import { ParallaxView } from './ParallaxView'
 import { Starfield } from './Starfield'
+import { blockStops } from './slide'
 import { WallTint } from './wallTint'
 import type { PlayerInfo, Point } from '../api/types'
 import { CellType, cellType, cellValue, isSolid } from './cell'
@@ -48,10 +50,14 @@ interface GoalBurst {
 }
 
 const BURST_MS = 520
+const ZOOM_MS = 900
+/** 열화상을 다시 계산하는 간격 */
+const THERMAL_REFRESH_MS = 120
 
 interface PlayerView {
   root: Container
   atom: AtomView
+  label: Text
   /** 화면에 그려지는 위치(칸 단위, 애니메이션 중엔 소수) */
   x: number
   y: number
@@ -83,6 +89,14 @@ export class GameScene {
   private trailLayer = new Container()
   private playerLayer = new Container()
   private selection = new Graphics()
+  private thermalLayer = new Graphics()
+  private flareLayer = new Container()
+  private flares = new Map<string, FlareView>()
+  private aimArea = new Graphics()
+  private aiming = false
+  private thermalUntil = 0
+  private thermalDrawnAt = 0
+  private zoom: { from: number; to: number; start: number } | null = null
 
   private chunkViews = new Map<string, ChunkView>()
   private crystalViews = new Map<string, Graphics>()
@@ -114,7 +128,11 @@ export class GameScene {
     this.stars = new Starfield(this.app.renderer.resolution)
     this.parallax = new ParallaxView(this.app.renderer, TILE)
     this.app.stage.addChild(this.stars.root, this.parallax.back, this.world, this.parallax.front)
-    this.world.addChild(this.chunkLayer, this.wallLineLayer, this.crystalLayer, this.trailLayer, this.playerLayer, this.selection)
+    this.thermalLayer.blendMode = 'add'
+    this.world.addChild(
+      this.chunkLayer, this.wallLineLayer, this.thermalLayer, this.crystalLayer, this.trailLayer,
+      this.playerLayer, this.flareLayer, this.selection, this.aimArea,
+    )
 
     this.app.renderer.on('resize', () => this.updateScale())
     this.wallLineLayer.filters = [this.wallTint.filter]
@@ -141,6 +159,12 @@ export class GameScene {
   setViewRadius(radius: number) {
     this.viewRadius = radius
     this.updateScale()
+  }
+
+  /** 카메라 반경을 부드럽게 바꾼다. */
+  zoomTo(radius: number) {
+    if ((this.zoom?.to ?? this.viewRadius) === radius) return
+    this.zoom = { from: this.viewRadius, to: radius, start: this.time }
   }
 
   setMe(id: string) {
@@ -339,7 +363,10 @@ export class GameScene {
 
   /** 블록이 색 칸에 들어간 자리에서 그 색 빛이 한 번 퍼진다. */
   playGoal(at: Point, colorIndex: number) {
-    const color = colorOf(Palette.blocks, colorIndex)
+    this.burst(at, colorOf(Palette.blocks, colorIndex))
+  }
+
+  private burst(at: Point, color: number) {
     const half = TILE / 2
     const g = new Graphics()
       .roundRect(-half, -half, TILE, TILE, 7)
@@ -360,6 +387,93 @@ export class GameScene {
         c.root.alpha = inRange ? 1 : 0.3
       }
     }
+  }
+
+  // ---------------------------------------------------------------- 에너지 효과
+
+  /** 자외선으로 빛나는 블록 위에 렌즈 플레어를 띄운다. */
+  setGlowing(points: Point[]) {
+    const keys = new Set(points.map((p) => `${p.x},${p.y}`))
+    for (const [key, flare] of this.flares) {
+      if (keys.has(key)) continue
+      flare.root.destroy({ children: true })
+      this.flares.delete(key)
+    }
+    for (const p of points) {
+      const key = `${p.x},${p.y}`
+      const cell = this.store.getCell(p.x, p.y)
+      if (this.flares.has(key) || cell === undefined || cellType(cell) !== CellType.COLOR) continue
+      const flare = new FlareView(colorOf(Palette.blocks, cellValue(cell)))
+      this.flareLayer.addChild(flare.root)
+      this.flares.set(key, flare)
+    }
+  }
+
+  /** 지금부터 ms 동안 색상 블록이 멈출 자리를 열화상으로 보여 준다. */
+  showThermal(ms: number) {
+    this.thermalUntil = this.time + ms
+    this.thermalDrawnAt = -Infinity
+  }
+
+  /** X선으로 갈 칸을 고르는 동안 갈 수 있는 범위를 보여 준다. */
+  setAiming(aiming: boolean) {
+    this.aiming = aiming
+  }
+
+  /** 순간이동: 떠난 자리와 도착한 자리에서 빛이 퍼진다. 위치는 부르는 쪽이 store 에 먼저 넣는다. */
+  teleport(id: string, from: Point, to: Point) {
+    const view = this.playerViews.get(id)
+    if (view?.anim) {
+      const { done } = view.anim
+      view.anim = undefined
+      done()
+    }
+    this.burst(from, Palette.xray)
+    this.burst(to, Palette.xray)
+    this.syncPlayers()
+  }
+
+  private drawThermal(t: number) {
+    if (t >= this.thermalUntil) {
+      if (this.thermalDrawnAt !== 0) this.thermalLayer.clear()
+      this.thermalDrawnAt = 0
+      return
+    }
+    // 꺼지기 직전 3초는 깜빡여 알린다
+    const left = this.thermalUntil - t
+    this.thermalLayer.alpha = left < 3000 ? 0.6 + 0.4 * Math.sin(t * 0.012) : 0.88 + 0.12 * Math.sin(t * 0.004)
+    if (t - this.thermalDrawnAt < THERMAL_REFRESH_MS) return
+    this.thermalDrawnAt = t
+    const g = this.thermalLayer.clear()
+    const r = this.viewRadius
+    for (const view of this.chunkViews.values()) {
+      for (const { x, y } of view.colors) {
+        if (Math.abs(x - this.myCell.x) > r || Math.abs(y - this.myCell.y) > r) continue
+        const cell = this.store.getCell(x, y)
+        if (cell === undefined) continue
+        const color = colorOf(Palette.blocks, cellValue(cell))
+        // 블록을 골랐으면 그 블록의 자리만 또렷하게 남긴다
+        const focus = !this.selected || (this.selected.x === x && this.selected.y === y) ? 1 : 0.25
+        const [bx, by] = [(x + 0.5) * TILE, (y + 0.5) * TILE]
+        for (const { at, scores } of blockStops(this.store, { x, y })) {
+          const [px, py] = [(at.x + 0.5) * TILE, (at.y + 0.5) * TILE]
+          g.moveTo(bx, by).lineTo(px, py).stroke({ width: 5, color: Palette.heat[0], alpha: 0.09 * focus })
+          Palette.heat.forEach((heat, i) => g.circle(px, py, 15 - i * 4).fill({ color: heat, alpha: (0.2 + i * 0.1) * focus }))
+          // 테두리 색으로 어느 블록의 자리인지 알 수 있다
+          g.roundRect(px - 12, py - 12, 24, 24, 6).stroke({ width: scores ? 3 : 1.5, color: scores ? 0xffffff : color, alpha: focus })
+        }
+      }
+    }
+  }
+
+  private drawAim(t: number) {
+    this.aimArea.clear()
+    if (!this.aiming) return
+    const r = Math.floor(this.viewRadius)
+    this.aimArea
+      .rect((this.myCell.x - r) * TILE, (this.myCell.y - r) * TILE, (r * 2 + 1) * TILE, (r * 2 + 1) * TILE)
+      .fill({ color: Palette.xray, alpha: 0.06 })
+      .stroke({ width: 2, color: Palette.xray, alpha: 0.55 + 0.35 * Math.sin(t * 0.006) })
   }
 
   // ---------------------------------------------------------------- 재화
@@ -402,6 +516,7 @@ export class GameScene {
         view.y = player.y
         view.atom.setScore(player.score, this.time)
       }
+      if (view) this.setElectrons(view, player.electrons)
       if (player.id === this.myId) {
         this.myCell = { x: player.x, y: player.y }
         this.refreshColorRange()
@@ -413,19 +528,24 @@ export class GameScene {
     const color = colorOf(Palette.players, player.colorIndex)
     const isMe = player.id === this.myId
     const root = new Container()
-    const atom = new AtomView(color, isMe, player.score)
+    const atom = new AtomView(color, isMe, player.score, player.electrons)
     root.addChild(atom.root)
     const label = new Text({
       text: player.name,
       style: { fill: isMe ? 0xffffff : 0xcfc6ff, fontSize: 11, fontFamily: 'system-ui, sans-serif', fontWeight: '600' },
     })
     label.anchor.set(0.5, 1)
-    label.position.set(0, -18)
+    label.position.set(0, -atom.top - 4)
     root.addChild(label)
     this.playerLayer.addChild(root)
-    const view: PlayerView = { root, atom, x: player.x, y: player.y }
+    const view: PlayerView = { root, atom, label, x: player.x, y: player.y }
     this.placePlayer(view)
     return view
+  }
+
+  private setElectrons(view: PlayerView, electrons: number) {
+    view.atom.setElectrons(electrons)
+    view.label.y = -view.atom.top - 4
   }
 
   /**
@@ -485,6 +605,14 @@ export class GameScene {
     this.time += deltaMS
     const t = this.time
 
+    if (this.zoom) {
+      const k = Math.min(1, (t - this.zoom.start) / ZOOM_MS)
+      this.viewRadius = this.zoom.from + (this.zoom.to - this.zoom.from) * k * k * (3 - 2 * k)
+      if (k >= 1) this.zoom = null
+      this.updateScale()
+      this.refreshColorRange()
+    }
+
     // 이동 애니메이션
     for (const [id, view] of this.playerViews) {
       const anim = view.anim
@@ -529,6 +657,10 @@ export class GameScene {
       this.world.position.set(width / 2 - camX * this.scale, height / 2 - camY * this.scale)
       this.stars.update(camX, camY, this.scale, width, height)
       this.parallax.update(camX, camY, this.scale, width, height)
+      for (const [key, flare] of this.flares) {
+        const [x, y] = key.split(',').map(Number)
+        flare.update(t, (x + 0.5) * TILE, (y + 0.5) * TILE, camX, camY)
+      }
     }
 
     // 벽 색 필터: 지금 화면에 보이는 영역 전체
@@ -561,6 +693,9 @@ export class GameScene {
       g.rotation = Math.sin(t * 0.002 + g.x) * 0.35
       g.scale.set(0.9 + 0.1 * Math.sin(t * 0.005 + g.y))
     }
+
+    this.drawThermal(t)
+    this.drawAim(t)
 
     // 선택한 색상 블록 테두리
     this.selection.clear()

@@ -8,6 +8,7 @@ import type {
   MyPlayer,
   PlayerInfo,
   PlayerMovedEvent,
+  PlayerTeleportedEvent,
   Point,
   WorldInfo,
 } from '../api/types'
@@ -16,6 +17,7 @@ import { CellType, cellType, cellValue } from './cell'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { GameScene } from './GameScene'
 import { bindInput } from './input'
+import type { EnergyId } from '../shop/items'
 
 export interface HudState {
   me: MyPlayer | null
@@ -24,6 +26,10 @@ export interface HudState {
   selectedBlock: Point | null
   nearbyPlayers: number
   message: string | null
+  /** X선으로 갈 칸을 고르는 중 */
+  aiming: boolean
+  /** 열화상이 꺼지는 때(performance.now 기준). 꺼져 있으면 0 */
+  thermalUntil: number
 }
 
 /**
@@ -49,7 +55,11 @@ export class GameController {
     selectedBlock: null,
     nearbyPlayers: 0,
     message: null,
+    aiming: false,
+    thermalUntil: 0,
   }
+  private paused = false
+  private aiming = false
 
   constructor(
     private readonly token: string,
@@ -68,7 +78,11 @@ export class GameController {
     this.unbindInput = bindInput(this.scene.canvas, {
       direction: (d) => this.onDirection(d),
       tap: (x, y) => this.onTap(x, y),
-      cancel: () => this.select(null),
+      cancel: () => {
+        this.setAiming(false)
+        this.select(null)
+      },
+      enabled: () => !this.paused,
     })
 
     this.stream = new GameStream(
@@ -85,6 +99,87 @@ export class GameController {
     this.me = { ...this.me, googleLinked: true }
     this.updateHud({ me: this.me })
     this.toast('진행도를 구글 계정에 저장했어요')
+  }
+
+  /** 상점이 떠 있는 동안 키보드로 캐릭터가 움직이지 않게 한다. */
+  setPaused(paused: boolean) {
+    this.paused = paused
+    if (paused) this.setAiming(false)
+  }
+
+  /** 상점에서 산 결과처럼, 위치는 그대로고 가진 것만 바뀌었을 때. */
+  applyPurchase(me: MyPlayer) {
+    this.setMe(me)
+    this.scene.syncPlayers()
+  }
+
+  useEnergy(id: EnergyId) {
+    if (id !== 'xray') {
+      void this.spend(id)
+      return
+    }
+    if (!this.aiming && this.me?.xrayLeft === 0) {
+      this.toast('X선 에너지는 하루에 2번만 쓸 수 있어요.')
+      return
+    }
+    this.setAiming(!this.aiming)
+  }
+
+  private async spend(id: EnergyId, target?: Point) {
+    if (this.busy || !this.me) return
+    this.busy = true
+    const before = this.me
+    try {
+      const result = await api.useItem(id, target)
+      for (const c of result.collected) this.store.takeCrystal(c.x, c.y)
+      this.setMe(result.me)
+      if (id === 'xray') {
+        this.setAiming(false)
+        this.scene.syncCrystals()
+        this.scene.teleport(result.me.id, result.from, result.me)
+        void this.ensureChunksAround(result.me)
+      } else if (id === 'radio') {
+        this.toast(`블록 이동 +${result.me.colorMovesLeft - before.colorMovesLeft}`)
+      } else if (id === 'ultraviolet') {
+        this.toast('빛나는 블록을 색 칸에 넣으면 점수 +2')
+      }
+    } catch (e) {
+      this.handleError(e)
+    } finally {
+      this.busy = false
+      const next = this.queued
+      this.queued = null
+      if (next) this.onDirection(next)
+    }
+  }
+
+  private setAiming(aiming: boolean) {
+    if (this.aiming === aiming) return
+    this.aiming = aiming
+    if (aiming) this.select(null)
+    this.scene.setAiming(aiming)
+    this.updateHud({ aiming })
+  }
+
+  /** 서버가 준 내 상태를 화면 곳곳에 반영한다. */
+  private setMe(me: MyPlayer) {
+    this.me = me
+    const info = this.store.players.get(me.id)
+    if (info) this.store.players.set(me.id, this.toInfo(me))
+    this.scene.zoomTo(me.viewRadius)
+    this.scene.setGlowing(me.glowing)
+    this.scene.showThermal(me.thermalMs)
+    this.updateHud({ me, thermalUntil: me.thermalMs > 0 ? performance.now() + me.thermalMs : 0 })
+  }
+
+  /** 다른 플레이어가 내 빛나는 블록을 옮기거나 넣어 버렸을 때 다시 맞춘다. */
+  private async refreshItems() {
+    try {
+      const { energy, glowing } = await api.me()
+      if (this.me) this.setMe({ ...this.me, energy, glowing, thermalMs: Math.max(0, this.hud.thermalUntil - performance.now()) })
+    } catch {
+      // 다음 이동 응답에서 맞춰진다
+    }
   }
 
   stop() {
@@ -107,8 +202,9 @@ export class GameController {
     this.scene.setMe(this.me.id)
     this.store.clear()
     this.store.players.set(this.me.id, this.toInfo(this.me))
+    this.scene.setViewRadius(this.me.viewRadius)
     this.scene.syncPlayers()
-    this.updateHud({ me: this.me })
+    this.setMe(this.me)
     await this.ensureChunksAround(this.me, true)
   }
 
@@ -146,6 +242,7 @@ export class GameController {
     this.dropFarPlayers()
     this.scene.syncCrystals()
     this.scene.syncPlayers()
+    if (this.me) this.scene.setGlowing(this.me.glowing) // 블록 색은 청크를 받아야 알 수 있다
     this.updateHud({})
   }
 
@@ -174,6 +271,22 @@ export class GameController {
         this.scene.syncPlayers()
         break
       }
+      case 'player-updated': {
+        const p = data as PlayerInfo
+        if (p.id === this.me?.id) return // 내 상태는 응답으로 이미 반영했다
+        this.store.players.set(p.id, p)
+        this.scene.syncPlayers()
+        break
+      }
+      case 'player-teleported': {
+        const { from, collected, ...p } = data as PlayerTeleportedEvent
+        if (p.id === this.me?.id) return
+        for (const c of collected) this.store.takeCrystal(c.x, c.y)
+        this.scene.syncCrystals()
+        this.store.players.set(p.id, p)
+        this.scene.teleport(p.id, from, p)
+        break
+      }
       case 'player-left': {
         const { id: playerId } = data as { id: string }
         if (playerId !== this.me?.id) this.store.players.delete(playerId)
@@ -185,7 +298,7 @@ export class GameController {
         if (e.id === this.me?.id) return // 내 이동은 응답으로 이미 그렸다
         for (const c of e.collected) this.store.takeCrystal(c.x, c.y)
         this.scene.syncCrystals()
-        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, score: e.score, x: e.from.x, y: e.from.y }
+        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, score: e.score, electrons: e.electrons, x: e.from.x, y: e.from.y }
         if (!this.store.players.has(e.id)) {
           this.store.players.set(e.id, info)
           this.scene.syncPlayers()
@@ -204,12 +317,14 @@ export class GameController {
         const e = data as BlockMovedEvent
         if (!this.store.isStale(e.from, id)) this.applyCell({ ...e.from, cell: 0 })
         if (!this.store.isStale(e.to, id)) this.applyCell({ ...e.to, cell: e.cell })
+        if (e.by !== this.me?.id && this.isGlowing(e.from)) void this.refreshItems()
         break
       }
       case 'block-scored': {
         const e = data as BlockScoredEvent
         if (e.by === this.me?.id) return // 내 점수는 응답으로 이미 반영했다
         this.scene.playGoal(e.at, e.color)
+        if (this.me?.glowing.length) void this.refreshItems()
         const player = this.store.players.get(e.by)
         if (player) {
           this.store.players.set(e.by, { ...player, score: e.score })
@@ -219,6 +334,10 @@ export class GameController {
       }
     }
     this.updateHud({})
+  }
+
+  private isGlowing(p: Point) {
+    return this.me?.glowing.some((g) => g.x === p.x && g.y === p.y) ?? false
   }
 
   private applyCell(c: CellChange) {
@@ -243,6 +362,7 @@ export class GameController {
 
   private onDirection(direction: Direction) {
     if (!this.me) return
+    this.setAiming(false)
     if (this.busy) {
       this.queued = direction // 미끄러지는 중이면 다음 입력 하나만 기억해 둔다
       return
@@ -262,11 +382,8 @@ export class GameController {
       const result = await api.movePlayer(direction)
       for (const c of result.collected) this.store.takeCrystal(c.x, c.y)
       for (const c of result.changedCells) this.applyCell(c)
-      this.me = result.me
-      const info = this.store.players.get(result.me.id)
-      if (info) this.store.players.set(info.id, { ...info, score: result.me.score, x: result.to.x, y: result.to.y })
+      this.setMe(result.me)
       if (result.collected.length) this.toast(`에테르 결정 +${result.collected.length}`)
-      this.updateHud({ me: this.me })
       await new Promise<void>((resolve) => this.scene.animateMove(result.me.id, result.from, result.to, resolve))
       this.scene.syncCrystals()
       this.scene.syncPlayers()
@@ -283,20 +400,16 @@ export class GameController {
       for (const c of result.changedCells) this.applyCell(c)
       const before = atomOf(this.me?.score ?? 0)
       const after = atomOf(result.me.score)
-      this.me = result.me
+      this.setMe(result.me)
       if (result.scored) {
         this.select(null)
         if (cell !== undefined) this.scene.playGoal(result.to, cellValue(cell))
-        const info = this.store.players.get(result.me.id)
-        if (info) this.store.players.set(info.id, { ...info, score: result.me.score })
         this.scene.syncPlayers()
         this.toast(after.number > before.number ? `${after.name}(${after.symbol}) 원자로 업그레이드!` : `점수 +${result.scored}`)
-        this.updateHud({ me: this.me })
         return
       }
       const moved = result.from.x !== result.to.x || result.from.y !== result.to.y
       this.select(moved ? result.to : block)
-      this.updateHud({ me: this.me })
     } catch (e) {
       this.handleError(e)
     }
@@ -304,6 +417,10 @@ export class GameController {
 
   private onTap(sx: number, sy: number) {
     const cell = this.scene.screenToCell(sx, sy)
+    if (this.aiming) {
+      void this.spend('xray', cell)
+      return
+    }
     const value = this.store.getCell(cell.x, cell.y)
     if (value !== undefined && cellType(value) === CellType.COLOR) {
       const same = this.selected && this.selected.x === cell.x && this.selected.y === cell.y
@@ -341,7 +458,7 @@ export class GameController {
   }
 
   private toInfo(me: MyPlayer): PlayerInfo {
-    return { id: me.id, name: me.name, colorIndex: me.colorIndex, score: me.score, x: me.x, y: me.y }
+    return { id: me.id, name: me.name, colorIndex: me.colorIndex, score: me.score, electrons: me.electrons, x: me.x, y: me.y }
   }
 
   private updateHud(patch: Partial<HudState>) {

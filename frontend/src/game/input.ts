@@ -17,12 +17,14 @@ export interface InputHandlers {
   direction: (d: Direction) => void
   tap: (screenX: number, screenY: number) => void
   cancel: () => void
+  /** 상점처럼 게임을 덮는 화면이 떠 있으면 false */
+  enabled: () => boolean
 }
 
 /** 방향키·WASD, 모바일 스와이프, 탭(색상 블록 선택). 해제 함수를 돌려준다. */
 export function bindInput(target: HTMLElement, handlers: InputHandlers): () => void {
   const onKey = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement) return
+    if (!handlers.enabled() || e.target instanceof HTMLInputElement) return
     const d = KEYS[e.code]
     if (d) {
       e.preventDefault()

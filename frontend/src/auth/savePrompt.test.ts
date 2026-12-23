@@ -11,6 +11,13 @@ const me = (patch: Partial<MyPlayer>): MyPlayer => ({
   score: 0,
   crystals: 0,
   colorMovesLeft: 10,
+  colorMovesMax: 10,
+  viewRadius: 10,
+  electrons: 0,
+  energy: {},
+  glowing: [],
+  xrayLeft: 2,
+  thermalMs: 0,
   googleLinked: false,
   ...patch,
 })

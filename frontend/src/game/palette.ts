@@ -10,6 +10,9 @@ export const Palette = {
   glitchRed: 0xff2a6d,
   glitchCyan: 0x2af0ff,
   crystal: 0xc7a6ff,
+  xray: 0x7f8dff,
+  /** 열화상: 바깥(차가움)부터 가운데(뜨거움)까지 */
+  heat: [0xc2247a, 0xff6a2a, 0xffd05a],
   /** 색상 블록 색 번호 0~5 */
   blocks: [0xff4fd8, 0x3ef0ff, 0xffd84f, 0x6bff8f, 0xff8a3e, 0x9a7aff],
   /** 플레이어 색 번호 0~7 */

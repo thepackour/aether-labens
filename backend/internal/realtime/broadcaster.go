@@ -17,14 +17,16 @@ const bufferSize = 2048
 
 // 이벤트 이름은 프론트와 맞춘다.
 const (
-	PlayerJoined = "player-joined"
-	PlayerLeft   = "player-left"
-	PlayerMoved  = "player-moved"
-	CellChanged  = "cell-changed"
-	BlockMoved   = "block-moved"
-	BlockScored  = "block-scored"
-	Resync       = "resync"
-	Hello        = "hello"
+	PlayerJoined     = "player-joined"
+	PlayerLeft       = "player-left"
+	PlayerMoved      = "player-moved"
+	PlayerUpdated    = "player-updated" // 위치는 그대로고 겉모습(전자 수)이 바뀌었다
+	PlayerTeleported = "player-teleported"
+	CellChanged      = "cell-changed"
+	BlockMoved       = "block-moved"
+	BlockScored      = "block-scored"
+	Resync           = "resync"
+	Hello            = "hello"
 )
 
 type Event struct {

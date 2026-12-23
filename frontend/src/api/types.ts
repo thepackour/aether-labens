@@ -21,11 +21,24 @@ export interface PlayerInfo {
   y: number
   /** 캐릭터 원소를 정하는 점수 */
   score: number
+  /** 상점에서 산 전자 수 */
+  electrons: number
 }
 
 export interface MyPlayer extends PlayerInfo {
   crystals: number
   colorMovesLeft: number
+  /** 하루 최대 횟수. 감마선 에너지로 늘어난다. */
+  colorMovesMax: number
+  /** 카메라 반경(칸). 전자를 산 만큼 넓어진다. */
+  viewRadius: number
+  /** 아직 쓰지 않은 에너지 개수 */
+  energy: Record<string, number>
+  /** 자외선 에너지로 빛나는 색상 블록 */
+  glowing: Point[]
+  xrayLeft: number
+  /** 열화상이 꺼질 때까지 남은 시간 */
+  thermalMs: number
   /** 구글 계정에 저장된 플레이어인지. 아니면 이 기기에만 있는 게스트다. */
   googleLinked: boolean
   token?: string | null
@@ -63,8 +76,36 @@ export interface PlayerMovedEvent {
   name: string
   colorIndex: number
   score: number
+  electrons: number
   from: Point
   to: Point
+  collected: Point[]
+}
+
+/** X선 에너지로 순간이동했다. x, y 는 도착한 자리. */
+export interface PlayerTeleportedEvent extends PlayerInfo {
+  from: Point
+  collected: Point[]
+}
+
+export interface ShopOffer {
+  id: string
+  /** 다음에 살 때의 가격 */
+  price: number
+  owned: number
+  /** 지금 가질 수 있는 최대 개수. null 이면 제한이 없다. */
+  max: number | null
+  onSale: boolean
+}
+
+export interface ShopData {
+  offers: ShopOffer[]
+  me: MyPlayer
+}
+
+export interface UseResult {
+  me: MyPlayer
+  from: Point
   collected: Point[]
 }
 

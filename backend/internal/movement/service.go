@@ -67,10 +67,11 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 			Name       string        `json:"name"`
 			ColorIndex int           `json:"colorIndex"`
 			Score      int           `json:"score"`
+			Electrons  int           `json:"electrons"`
 			From       world.Point   `json:"from"`
 			To         world.Point   `json:"to"`
 			Collected  []world.Point `json:"collected"`
-		}{p.ID, p.Name, p.ColorIndex, p.Score(), from, r.End, collected}, points...)
+		}{p.ID, p.Name, p.ColorIndex, p.Score(), p.Electrons(), from, r.End, collected}, points...)
 
 		out = MoveResponse{From: from, To: r.End, Collected: collected, ChangedCells: changed,
 			Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: e.ID}
@@ -89,8 +90,7 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 		if !s.World.InBounds(block) || cell.Type() != world.Color {
 			return apperr.New(apperr.NotAColorBlock)
 		}
-		me := p.Position()
-		if abs(block.X-me.X) > s.ViewRadius || abs(block.Y-me.Y) > s.ViewRadius {
+		if !p.InView(block, s.ViewRadius) {
 			return apperr.New(apperr.BlockOutOfView)
 		}
 		today := s.PlayerSvc.Today()
@@ -108,14 +108,17 @@ func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (M
 		p.UseColorMove(today)
 
 		if r.Scored {
-			changed, eventID := s.score(p, block, r.End, cell.Value())
+			changed, points, eventID := s.score(p, block, r.End, cell.Value())
 			out = MoveResponse{From: block, To: r.End, Collected: []world.Point{}, ChangedCells: changed,
-				Scored: PointsPerGoal, Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: eventID}
+				Scored: points, Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: eventID}
 			return nil
 		}
 
 		s.World.Set(block, world.EmptyCell)
 		s.World.Set(r.End, cell)
+		for _, other := range s.Players.All() {
+			other.MoveGlow(block, r.End)
+		}
 		changed := []CellChange{s.change(block), s.change(r.End)}
 		eventID := s.Broadcaster.Publish(realtime.BlockMoved, struct {
 			By   string      `json:"by"`
@@ -170,10 +173,3 @@ func (b board) Goal(p world.Point) (int, bool) {
 }
 
 func (s *Service) board() Board { return board{s} }
-
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
-}

@@ -25,6 +25,7 @@ type Player struct {
 	score          int
 	ColorMovesUsed int
 	ColorMovesDate *time.Time // 날짜만 쓴다(게임 시간대 기준)
+	items          Items
 	connections    int
 	dirty          bool
 
@@ -104,8 +105,12 @@ func sameDay(a *time.Time, b time.Time) bool {
 	return ay == by && am == bm && ad == bd
 }
 
+// ColorMovesLimit 은 하루 색상 블록 이동 횟수다. 감마선으로 늘린 만큼 기본값 base 보다 많다.
+func (p *Player) ColorMovesLimit(base int) int { return base + p.items.ExtraMoves }
+
 // ColorMovesLeft 는 오늘 남은 색상 블록 이동 횟수다. 날짜가 바뀌면 다시 채워진다.
-func (p *Player) ColorMovesLeft(today time.Time, limit int) int {
+func (p *Player) ColorMovesLeft(today time.Time, base int) int {
+	limit := p.ColorMovesLimit(base)
 	if !sameDay(p.ColorMovesDate, today) {
 		return limit
 	}
