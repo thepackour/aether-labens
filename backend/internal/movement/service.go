@@ -62,10 +62,11 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 			ID         string        `json:"id"`
 			Name       string        `json:"name"`
 			ColorIndex int           `json:"colorIndex"`
+			Score      int           `json:"score"`
 			From       world.Point   `json:"from"`
 			To         world.Point   `json:"to"`
 			Collected  []world.Point `json:"collected"`
-		}{p.ID, p.Name, p.ColorIndex, from, r.End, collected}, points...)
+		}{p.ID, p.Name, p.ColorIndex, p.Score(), from, r.End, collected}, points...)
 
 		out = MoveResponse{From: from, To: r.End, Collected: collected, ChangedCells: changed,
 			Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: e.ID}

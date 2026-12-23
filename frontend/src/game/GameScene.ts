@@ -1,4 +1,5 @@
-import { Application, Container, Graphics, Text } from 'pixi.js'
+import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
+import { AtomView } from './AtomView'
 import { GlowTrail } from './GlowTrail'
 import { WallTint } from './wallTint'
 import type { PlayerInfo, Point } from '../api/types'
@@ -34,6 +35,7 @@ interface ColorView {
 
 interface PlayerView {
   root: Container
+  atom: AtomView
   /** 화면에 그려지는 위치(칸 단위, 애니메이션 중엔 소수) */
   x: number
   y: number
@@ -57,6 +59,8 @@ export class GameScene {
   private chunkLayer = new Container()
   private wallLineLayer = new Container()
   private wallTint = new WallTint()
+  /** 필터를 적용할 영역. 월드 좌표라서 카메라를 따라 매 프레임 옮긴다. */
+  private wallFilterArea = new Rectangle()
   private crystalLayer = new Container()
   private trailLayer = new Container()
   private playerLayer = new Container()
@@ -94,7 +98,7 @@ export class GameScene {
 
     this.app.renderer.on('resize', () => this.updateScale())
     this.wallLineLayer.filters = [this.wallTint.filter]
-    this.wallLineLayer.filterArea = this.app.screen
+    this.wallLineLayer.filterArea = this.wallFilterArea
     this.updateScale()
     this.app.ticker.add((ticker) => this.tick(ticker.deltaMS))
     this.ready = true
@@ -327,6 +331,7 @@ export class GameScene {
       } else if (!view.anim) {
         view.x = player.x
         view.y = player.y
+        view.atom.setScore(player.score, this.time)
       }
       if (player.id === this.myId) {
         this.myCell = { x: player.x, y: player.y }
@@ -339,20 +344,17 @@ export class GameScene {
     const color = colorOf(Palette.players, player.colorIndex)
     const isMe = player.id === this.myId
     const root = new Container()
-    const glow = new Graphics().circle(0, 0, 15).fill({ color, alpha: 0.3 })
-    glow.blendMode = 'add'
-    const body = new Graphics().circle(0, 0, 10).fill(color).circle(0, 0, 4).fill(0xffffff)
-    root.addChild(glow, body)
-    if (isMe) root.addChild(new Graphics().circle(0, 0, 13).stroke({ width: 2, color: 0xffffff, alpha: 0.9 }))
+    const atom = new AtomView(color, isMe, player.score)
+    root.addChild(atom.root)
     const label = new Text({
       text: player.name,
       style: { fill: isMe ? 0xffffff : 0xcfc6ff, fontSize: 11, fontFamily: 'system-ui, sans-serif', fontWeight: '600' },
     })
     label.anchor.set(0.5, 1)
-    label.position.set(0, -16)
+    label.position.set(0, -18)
     root.addChild(label)
     this.playerLayer.addChild(root)
-    const view: PlayerView = { root, x: player.x, y: player.y }
+    const view: PlayerView = { root, atom, x: player.x, y: player.y }
     this.placePlayer(view)
     return view
   }
@@ -415,7 +417,7 @@ export class GameScene {
     const t = this.time
 
     // 이동 애니메이션
-    for (const view of this.playerViews.values()) {
+    for (const [id, view] of this.playerViews) {
       const anim = view.anim
       if (anim) {
         const k = Math.min(1, (t - anim.start) / anim.duration)
@@ -424,15 +426,18 @@ export class GameScene {
         view.y = anim.from.y + (anim.to.y - anim.from.y) * e
         if (k >= 1) {
           view.anim = undefined
+          // 업그레이드는 도착한 다음에 보여 준다
+          const player = this.store.players.get(id)
+          if (player) view.atom.setScore(player.score, t)
           anim.done()
         }
       }
+      view.atom.update(t)
       this.placePlayer(view)
     }
 
     // 이동 빛
     this.trails = this.trails.filter((trail) => this.drawTrail(trail, t))
-    this.wallTint.update(t, this.world.x, this.world.y, this.scale)
 
     // 카메라는 내 캐릭터에 고정
     const me = this.myId ? this.playerViews.get(this.myId) : undefined
@@ -443,6 +448,14 @@ export class GameScene {
       this.world.position.set(width / 2 - camX * this.scale, height / 2 - camY * this.scale)
       this.stars.position.set(-camX * this.scale * 0.15, -camY * this.scale * 0.15)
     }
+
+    // 벽 색 필터: 지금 화면에 보이는 영역 전체
+    this.wallTint.update(t, this.world.x, this.world.y, this.scale)
+    const { width, height } = this.app.screen
+    this.wallFilterArea.x = -this.world.x / this.scale
+    this.wallFilterArea.y = -this.world.y / this.scale
+    this.wallFilterArea.width = width / this.scale
+    this.wallFilterArea.height = height / this.scale
 
     // 글리치 / 맥박
     for (const view of this.chunkViews.values()) {

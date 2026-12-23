@@ -19,6 +19,8 @@ export interface PlayerInfo {
   colorIndex: number
   x: number
   y: number
+  /** 캐릭터 원소를 정하는 점수 */
+  score: number
 }
 
 export interface MyPlayer extends PlayerInfo {
@@ -56,6 +58,7 @@ export interface PlayerMovedEvent {
   id: string
   name: string
   colorIndex: number
+  score: number
   from: Point
   to: Point
   collected: Point[]

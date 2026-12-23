@@ -25,6 +25,7 @@ type Response struct {
 	ColorIndex int    `json:"colorIndex"`
 	X          int    `json:"x"`
 	Y          int    `json:"y"`
+	Score      int    `json:"score"`
 }
 
 // MyResponse 는 본인에게만 주는 정보다. Token 은 처음 만들 때만 채운다.
@@ -34,6 +35,7 @@ type MyResponse struct {
 	ColorIndex     int     `json:"colorIndex"`
 	X              int     `json:"x"`
 	Y              int     `json:"y"`
+	Score          int     `json:"score"`
 	Crystals       int     `json:"crystals"`
 	ColorMovesLeft int     `json:"colorMovesLeft"`
 	Token          *string `json:"token"`
@@ -41,7 +43,7 @@ type MyResponse struct {
 
 func ToResponse(p *Player) Response {
 	pos := p.Position()
-	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y}
+	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score()}
 }
 
 type Service struct {
@@ -123,7 +125,7 @@ func (s *Service) Disconnect(p *Player) {
 // ToMyResponse 는 큐 안에서 부른다.
 func (s *Service) ToMyResponse(p *Player, token *string) MyResponse {
 	pos := p.Position()
-	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y,
+	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(),
 		Crystals: p.Crystals, ColorMovesLeft: p.ColorMovesLeft(s.Today(), s.DailyMoves), Token: token}
 }
 

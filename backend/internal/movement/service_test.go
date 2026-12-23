@@ -61,7 +61,7 @@ func TestSlidesToWallAndCollectsCrystals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.To != pt(44, 40) || len(r.Collected) != 1 || r.Collected[0] != pt(42, 40) || f.me.Crystals != 1 {
+	if r.To != pt(44, 40) || len(r.Collected) != 1 || r.Collected[0] != pt(42, 40) || f.me.Crystals != 1 || r.Me.Score != 1 {
 		t.Fatalf("got %+v", r)
 	}
 	if _, ok := f.repo.OnlineAt(pt(44, 40)); !ok {

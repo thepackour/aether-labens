@@ -50,6 +50,9 @@ func (p *Player) MoveTo(pos world.Point) {
 	}
 }
 
+// Score 는 캐릭터 원소(수소 → 헬륨 → …)를 정하는 점수다. 지금은 모은 재화 수가 곧 점수다.
+func (p *Player) Score() int { return p.Crystals }
+
 func (p *Player) AddCrystals(n int) {
 	if n != 0 {
 		p.Crystals += n

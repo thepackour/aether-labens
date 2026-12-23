@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-// 개발 중에는 /api 를 로컬 Spring Boot(8080)로 넘긴다.
+// 개발 중에는 /api 를 로컬 백엔드(8080)로 넘긴다.
 export default defineConfig({
   plugins: [vue()],
   server: {
