@@ -84,13 +84,13 @@ func offer(r Response, id string) Offer {
 func TestElectronPriceGrowsAndStopsAtAtomicNumber(t *testing.T) {
 	f := newFixture(t)
 	r := must[Response](t)(f.svc.Buy(f.me, Electron))
-	if o := offer(r, Electron); r.Me.Crystals != 970 || o.Price != 45 || o.Owned != 1 || *o.Max != 1 || r.Me.ViewRadius <= 10 {
+	if o := offer(r, Electron); r.Me.Crystals != 970+2*5 || o.Price != 45 || o.Owned != 1 || *o.Max != 1 || r.Me.ViewRadius <= 10 {
 		t.Fatalf("got %+v", r)
 	}
 	_, err := f.svc.Buy(f.me, Electron)
 	expect(t, err, apperr.ElectronLimit)
 	f.me.RestoreElement(2) // 헬륨
-	if r := must[Response](t)(f.svc.Buy(f.me, Electron)); r.Me.Crystals != 925 || r.Me.Electrons != 2 {
+	if r := must[Response](t)(f.svc.Buy(f.me, Electron)); r.Me.Crystals != 925+2*5 || r.Me.Electrons != 2 {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -163,7 +163,7 @@ func TestUltravioletBlockScoresTwo(t *testing.T) {
 	}
 	f.w.Set(pt(45, 45), world.NewCell(world.Goal, 1))
 	m = must[movement.MoveResponse](t)(f.move.MoveBlock(f.me, pt(42, 45), movement.Direction{DX: 1}))
-	if m.Scored != 2 || m.Me.Score != 2 || len(m.Me.Glowing) != 0 {
+	if m.Scored != 2 || m.Me.Score != 2+5 || len(m.Me.Glowing) != 0 {
 		t.Fatalf("got %+v", m)
 	}
 }
@@ -220,7 +220,7 @@ func TestXRayTeleportsTwiceADay(t *testing.T) {
 	expect(t, err, apperr.InvalidInput)
 
 	r := must[UseResponse](t)(use(pt(45, 45)))
-	if r.From != pt(40, 40) || r.Me.X != 45 || r.Me.Y != 45 || len(r.Collected) != 1 || r.Me.Crystals != 1001 || r.Me.XRayLeft != 1 {
+	if r.From != pt(40, 40) || r.Me.X != 45 || r.Me.Y != 45 || len(r.Collected) != 1 || r.Me.Crystals != 1001+20 || r.Me.XRayLeft != 1 {
 		t.Fatalf("got %+v", r)
 	}
 	if _, ok := f.repo.OnlineAt(pt(45, 45)); !ok {
@@ -268,7 +268,7 @@ func TestFusionUsesBoughtParticles(t *testing.T) {
 	expect(t, err, apperr.FusionNotReady) // 중성자가 하나 모자란다
 	must[Response](t)(f.svc.Buy(f.me, Neutron))
 	r = must[Response](t)(f.svc.Fuse(f.me))
-	if r.Me.Element != 2 || r.Me.Crystals != 979 || offer(r, Proton).Price != 12 || offer(r, Neutron).Price != 7 || offer(r, Proton).Owned != 0 || *offer(r, Electron).Max != 2 {
+	if r.Me.Element != 2 || r.Me.Crystals != 979+5+10 || offer(r, Proton).Price != 12 || offer(r, Neutron).Price != 7 || offer(r, Proton).Owned != 0 || *offer(r, Electron).Max != 2 {
 		t.Fatalf("got %+v", r)
 	}
 	if !slices.Contains(r.Me.NewAchievements, player.FusionID(2)) {

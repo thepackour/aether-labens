@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -42,8 +43,30 @@ const (
 	ContractionDistance = 50
 )
 
+// Reward 는 업적을 달성하면 한 번 받는 보상이다. 화면에 보이는 값은 프론트의 achievements/achievements.ts 와 맞춘다.
+type Reward struct{ Score, Crystals int }
+
+var (
+	tutorialReward  = Reward{Score: 5, Crystals: 5}
+	elementReward   = Reward{Crystals: 10}
+	challengeReward = Reward{Score: 10, Crystals: 20}
+)
+
+func rewardOf(id string) Reward {
+	switch id {
+	case FirstGoal, CoinPicker, EtherMerch, Interference, Stabilization:
+		return tutorialReward
+	}
+	if strings.HasPrefix(id, fusionPrefix) {
+		return elementReward
+	}
+	return challengeReward
+}
+
+const fusionPrefix = "fusion-"
+
 // FusionID 는 원자 번호 n(2 이상)인 원소가 되면 달성하는 업적이다.
-func FusionID(n int) string { return "fusion-" + strconv.Itoa(n) }
+func FusionID(n int) string { return fusionPrefix + strconv.Itoa(n) }
 
 // Achievements 는 달성한 업적과 누적 기록이다. DB 에는 JSON 한 칸으로 저장한다.
 type Achievements struct {
@@ -54,6 +77,8 @@ type Achievements struct {
 	Collected int `json:"collected,omitempty"`
 	// Energies 는 한 번이라도 얻은 에너지의 이름이다.
 	Energies []string `json:"energies,omitempty"`
+	// Rewarded 는 달성한 업적의 보상을 모두 받았는지다. 보상이 생기기 전에 저장된 기록만 false 다.
+	Rewarded bool `json:"rewarded,omitempty"`
 }
 
 // Achievements 는 큐 밖에서 읽을 사본이다.
@@ -71,7 +96,12 @@ func (p *Player) RestoreAchievements(a Achievements) { p.achievements = a }
 // BackfillAchievements 는 업적이 생기기 전부터 있던 플레이어에게 지금 상태로 알 수 있는 업적을 준다.
 // 주운 재화는 기록이 없어서 지금 가진 만큼만 센다. 원소와 아이템을 불러온 다음에 부른다.
 func (p *Player) BackfillAchievements() {
-	p.unlockFirstGoal()
+	p.achievements.Rewarded = true // 아래에서 달성시킬 때 보상도 준다
+	crystals := p.Crystals         // 보상으로 받는 재화는 주운 것이 아니다
+	// 업적이 생기기 전에는 색 블록을 색 칸에 넣어야만 점수가 올랐다
+	if p.score > 0 {
+		p.Unlock(FirstGoal)
+	}
 	for n := 2; n <= p.Element(); n++ {
 		p.Unlock(FusionID(n))
 	}
@@ -88,7 +118,19 @@ func (p *Player) BackfillAchievements() {
 	if p.items.Look != (Look{}) {
 		p.Unlock(Excited)
 	}
-	p.recordCollected(p.Crystals)
+	p.recordCollected(crystals)
+	p.dirty = true
+}
+
+// BackfillRewards 는 보상이 생기기 전에 달성한 업적의 보상을 한 번 준다.
+func (p *Player) BackfillRewards() {
+	if p.achievements.Rewarded {
+		return
+	}
+	for id := range p.achievements.Unlocked {
+		p.reward(id)
+	}
+	p.achievements.Rewarded = true
 	p.dirty = true
 }
 
@@ -123,6 +165,7 @@ func (p *Player) recordEnergy(id string) {
 
 // RecordGoal 은 색 블록을 색 칸에 넣은 때를 적는다. 1분 안의 일만 보면 되므로 저장하지 않는다.
 func (p *Player) RecordGoal(now time.Time) {
+	p.Unlock(FirstGoal)
 	p.goalTimes = append(p.goalTimes, now)
 	if len(p.goalTimes) > chainGoals {
 		p.goalTimes = p.goalTimes[len(p.goalTimes)-chainGoals:]
@@ -132,7 +175,7 @@ func (p *Player) RecordGoal(now time.Time) {
 	}
 }
 
-// Unlock 은 업적을 달성시킨다. 이미 달성했으면 아무 일도 하지 않는다.
+// Unlock 은 업적을 달성시키고 보상을 준다. 이미 달성했으면 아무 일도 하지 않는다.
 func (p *Player) Unlock(id string) {
 	if _, done := p.achievements.Unlocked[id]; done {
 		return
@@ -142,7 +185,14 @@ func (p *Player) Unlock(id string) {
 	}
 	p.achievements.Unlocked[id] = time.Now().UTC().Truncate(time.Second)
 	p.achievements.Unseen = append(p.achievements.Unseen, id)
+	p.reward(id)
 	p.dirty = true
+}
+
+func (p *Player) reward(id string) {
+	r := rewardOf(id)
+	p.AddScore(r.Score)
+	p.AddCrystals(r.Crystals)
 }
 
 // SeeAchievements 는 화면에 알린 업적을 알릴 목록에서 뺀다.
@@ -170,12 +220,5 @@ func (p *Player) recordCollected(n int) {
 	}
 	if p.achievements.Collected >= toTheSunCrystals {
 		p.Unlock(ToTheSun)
-	}
-}
-
-// unlockFirstGoal: 점수는 색 블록을 색 칸에 넣어야만 오르므로, 점수가 있으면 첫 업적도 달성한 것이다.
-func (p *Player) unlockFirstGoal() {
-	if p.score > 0 {
-		p.Unlock(FirstGoal)
 	}
 }

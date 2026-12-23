@@ -14,7 +14,8 @@ func TestDarkEnergyExpandsWorldWhenGoalIsMet(t *testing.T) {
 	buy := func(p *player.Player) Response { return must[Response](t)(f.svc.Buy(p, DarkEnergy)) }
 
 	r := buy(f.me)
-	if e := r.Expansion; r.Me.Crystals != 980 || e.Funded != 1 || e.Goal != 3 || !e.Joined || e.WidthChunks != 3 {
+	// 튜토리얼과 챌린지 업적의 보상으로 25개를 돌려받는다
+	if e := r.Expansion; r.Me.Crystals != 980+5+20 || e.Funded != 1 || e.Goal != 3 || !e.Joined || e.WidthChunks != 3 {
 		t.Fatalf("got %+v", r)
 	}
 	if done := f.me.Achievements().Unlocked; done[player.Expanding].IsZero() || done[player.EtherMerch].IsZero() {
@@ -50,7 +51,7 @@ func TestDarkEnergyExpandsWorldWhenGoalIsMet(t *testing.T) {
 		}
 	}
 	// 다시 살 수 있다
-	if r := buy(f.me); r.Me.Crystals != 953 || r.Expansion.Funded != 1 {
+	if r := buy(f.me); r.Me.Crystals != 953+5+20 || r.Expansion.Funded != 1 {
 		t.Fatalf("got %+v", r)
 	}
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { AchievementInfo } from '../achievements/achievements'
+import { ACHIEVEMENT_REWARDS, type AchievementInfo } from '../achievements/achievements'
 import AchievementName from './AchievementName.vue'
+import AchievementReward from './AchievementReward.vue'
 
 defineProps<{ info: AchievementInfo }>()
 </script>
@@ -10,6 +11,7 @@ defineProps<{ info: AchievementInfo }>()
     <p class="label">업적 달성</p>
     <h2><AchievementName :name="info.name" /></h2>
     <p>{{ info.description }}</p>
+    <AchievementReward :reward="ACHIEVEMENT_REWARDS[info.category]" />
   </section>
 </template>
 

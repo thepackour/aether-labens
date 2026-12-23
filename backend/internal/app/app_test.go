@@ -129,7 +129,7 @@ func TestAPI(t *testing.T) {
 	expectEvent(t, events, "player-moved", "cell-changed")
 
 	p, _ := a.Players.ByID(created["id"].(string))
-	_ = a.Queue.Run(func() error { p.AddScore(5); p.Unlock(player.QuantumLeap); return nil })
+	_ = a.Queue.Run(func() error { p.Unlock(player.FirstGoal); p.Unlock(player.QuantumLeap); return nil })
 	if _, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); !reflect.DeepEqual(body["newAchievements"], []any{"first-goal", "quantum-leap"}) {
 		t.Fatalf("new achievements %v", body["newAchievements"])
 	}
@@ -214,7 +214,8 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	_ = a.Queue.Run(func() error {
 		p.UseColorMove(a.PlayerSvc.Today())
-		p.AddScore(7)
+		p.AddScore(2)
+		p.Unlock(player.FirstGoal) // 보상으로 점수 5
 		p.AddProton()
 		p.AddNeutron()
 		p.AddNeutron()

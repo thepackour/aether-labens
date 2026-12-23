@@ -221,6 +221,7 @@ func (s *Store) LoadPlayers(ctx context.Context) ([]*player.Player, error) {
 				return nil, fmt.Errorf("플레이어 %s 의 업적을 읽지 못했습니다: %w", r.ID, err)
 			}
 			p.RestoreAchievements(r.Achievements)
+			p.BackfillRewards()
 		} else {
 			p.BackfillAchievements()
 		}
