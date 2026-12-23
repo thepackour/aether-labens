@@ -75,9 +75,11 @@ func (s *Service) Buy(p *player.Player, id string) (Response, error) {
 			return apperr.New(apperr.NotEnoughCrystals)
 		}
 		p.AddCrystals(-price)
+		p.Unlock(player.EtherMerch)
 		switch id {
 		case Electron:
 			p.AddElectron()
+			p.Unlock(player.Stabilization)
 			s.Broadcaster.Publish(realtime.PlayerUpdated, player.ToResponse(p), p.Position())
 		case Gamma:
 			p.AddExtraMove()
@@ -103,6 +105,7 @@ func (s *Service) Restyle(p *player.Player, look player.Look) (player.MyResponse
 		}
 		if cost > 0 {
 			p.AddEnergy(Visible, -cost)
+			p.Unlock(player.Excited)
 		}
 		p.SetLook(look)
 		s.Broadcaster.Publish(realtime.PlayerUpdated, player.ToResponse(p), p.Position())
@@ -187,9 +190,10 @@ func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point
 	collected := []world.Point{}
 	if s.Crystals.Take(to) {
 		collected = append(collected, to)
-		p.AddCrystals(1)
+		p.CollectCrystals(1)
 	}
 	p.UseXRay(today)
+	p.Unlock(player.QuantumLeap)
 	p.MoveTo(to)
 	s.Players.Reindex(p, &from)
 	s.Broadcaster.Publish(realtime.PlayerTeleported, struct {

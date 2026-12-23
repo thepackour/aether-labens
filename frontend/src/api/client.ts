@@ -1,4 +1,4 @@
-import type { ChunkData, Direction, Look, MoveResult, MyPlayer, Point, ShopData, UseResult, WorldInfo } from './types'
+import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, Point, ShopData, UseResult, WorldInfo } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const TOKEN_KEY = 'aether-labens.token'
@@ -68,5 +68,8 @@ export const api = {
   buy: (item: string) => request<ShopData>('POST', '/api/shop/buy', { item }),
   /** 가시광선 에너지를 써서 캐릭터 모습을 바꾼다. */
   restyle: (look: Look) => request<MyPlayer>('POST', '/api/look', look),
+  achievements: () => request<AchievementData>('GET', '/api/achievements'),
+  /** 화면에 알린 업적을 기록해, 다시 접속해도 또 알리지 않게 한다. */
+  seeAchievements: (ids: string[]) => request<unknown>('POST', '/api/achievements/seen', { ids }),
   useItem: (item: string, target?: Point) => request<UseResult>('POST', '/api/items/use', { item, target }),
 }

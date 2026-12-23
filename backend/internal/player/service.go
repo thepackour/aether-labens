@@ -50,8 +50,10 @@ type MyResponse struct {
 	Glowing  []world.Point  `json:"glowing"`
 	XRayLeft int            `json:"xrayLeft"`
 	// ThermalMs 는 열화상이 꺼질 때까지 남은 시간이다. 기기 시계가 달라도 맞게 남은 시간으로 준다.
-	ThermalMs int64   `json:"thermalMs"`
-	Token     *string `json:"token"`
+	ThermalMs int64 `json:"thermalMs"`
+	// NewAchievements 는 달성했지만 아직 화면에 알리지 않은 업적이다(달성한 순서).
+	NewAchievements []string `json:"newAchievements"`
+	Token           *string  `json:"token"`
 }
 
 func ToResponse(p *Player) Response {
@@ -161,6 +163,33 @@ func (s *Service) Me(p *Player) (MyResponse, error) {
 	return out, err
 }
 
+// AchievementsResponse 의 Unlocked 는 업적 이름과 달성한 때다.
+type AchievementsResponse struct {
+	Unlocked  map[string]time.Time `json:"unlocked"`
+	Collected int                  `json:"collected"`
+}
+
+func (s *Service) Achievements(p *Player) (AchievementsResponse, error) {
+	var out AchievementsResponse
+	err := s.Queue.Run(func() error {
+		a := p.Achievements()
+		if a.Unlocked == nil {
+			a.Unlocked = map[string]time.Time{}
+		}
+		out = AchievementsResponse{Unlocked: a.Unlocked, Collected: a.Collected}
+		return nil
+	})
+	return out, err
+}
+
+// SeeAchievements 는 화면에 알린 업적을 기록해, 다시 접속해도 또 알리지 않게 한다.
+func (s *Service) SeeAchievements(p *Player, ids []string) error {
+	return s.Queue.Run(func() error {
+		p.SeeAchievements(ids)
+		return nil
+	})
+}
+
 // Connect 는 스트림이 열릴 때 부른다. 처음 접속이면 서 있던 칸이 막혔을 수 있어 빈칸으로 옮긴다.
 func (s *Service) Connect(p *Player) error {
 	return s.Queue.Run(func() error {
@@ -194,12 +223,17 @@ func (s *Service) ToMyResponse(p *Player, token *string) MyResponse {
 	if items.Glowing == nil {
 		items.Glowing = []world.Point{}
 	}
+	unseen := p.Achievements().Unseen
+	if unseen == nil {
+		unseen = []string{}
+	}
 	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(),
 		Crystals: p.Crystals, ColorMovesLeft: p.ColorMovesLeft(s.Today(), s.DailyMoves),
 		ColorMovesMax: p.ColorMovesLimit(s.DailyMoves), Electrons: items.Electrons, Look: items.Look, ViewRadius: p.ViewRadius(s.ViewRadius),
 		Energy: items.Energy, Glowing: items.Glowing, XRayLeft: p.XRayLeft(s.Today()),
-		ThermalMs:    p.ThermalLeft(time.Now()).Milliseconds(),
-		GoogleLinked: p.GoogleSub != "", Token: token}
+		NewAchievements: unseen,
+		ThermalMs:       p.ThermalLeft(time.Now()).Milliseconds(),
+		GoogleLinked:    p.GoogleSub != "", Token: token}
 }
 
 // canStand 는 플레이어가 서 있을 수 있는 칸인지다. 색 칸 위에도 설 수 있다.

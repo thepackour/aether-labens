@@ -49,6 +49,8 @@ export interface MyPlayer extends PlayerInfo {
   xrayLeft: number
   /** 열화상이 꺼질 때까지 남은 시간 */
   thermalMs: number
+  /** 달성했지만 아직 화면에 알리지 않은 업적(달성한 순서) */
+  newAchievements: string[]
   /** 구글 계정에 저장된 플레이어인지. 아니면 이 기기에만 있는 게스트다. */
   googleLinked: boolean
   token?: string | null
@@ -112,6 +114,13 @@ export interface ShopOffer {
 export interface ShopData {
   offers: ShopOffer[]
   me: MyPlayer
+}
+
+export interface AchievementData {
+  /** 달성한 업적과 달성한 때 */
+  unlocked: Record<string, string>
+  /** 지금까지 주운 에테르 결정. 상점에서 써도 줄지 않는다. */
+  collected: number
 }
 
 export interface UseResult {
