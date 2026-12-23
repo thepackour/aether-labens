@@ -11,7 +11,7 @@ import type { Point } from '../api/types'
  * - 옆으로 천천히 번지기도 하지만, 경로에서 멀어질수록 빨리 사라져 너무 넓게 퍼지지 않는다.
  * - 빛은 출발 지점에서 도착 지점까지 남는다. 칼로 자른 듯한 경계는 없다.
  *
- * 양옆으로는 훨씬 얇은 같은 빛 두 줄이 y = ±(1 - x/f)·sin(f·π·e^(-0.1x)) 모양으로 따라간다(x = 0 출발, x = f 도착, 단위는 칸).
+ * 양옆으로는 훨씬 얇은 같은 빛 두 줄이 y = ±(1 - x/f)·sin(f·π·e^(-0.02x)) 모양으로 따라간다(x = 0 출발, x = f 도착, 단위는 칸).
  * 끝으로 갈수록 폭이 줄어 도착 지점에서 0 이 된다. 곡선은 벽에 막히지 않고 블록 위로 지나간다.
  */
 
@@ -422,14 +422,14 @@ export class GlowTrail {
   }
 
   /**
-   * y = ±(1 - x/f) · sin(f·π·e^(-0.1x)). 단위는 칸.
+   * y = ±(1 - x/f) · sin(f·π·e^(-0.02x)). 단위는 칸.
    * 출발 지점이 x = 0, 도착 지점이 x = f(이동한 칸 수).
    */
   private strandOffset(s: number, side: 1 | -1): number {
     const T = this.tile
     const f = Math.max(1, this.length / T)
     const x = Math.max(0, Math.min(f, s / T))
-    const y = (1 - x / f) * Math.sin(f * Math.PI * Math.exp(-0.1 * x))
+    const y = (1 - x / f) * Math.sin(f * Math.PI * Math.exp(-0.02 * x))
     return side * y * T
   }
 
