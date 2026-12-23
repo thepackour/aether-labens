@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Text } from 'pixi.js'
+import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
 import { GlowTrail } from './GlowTrail'
 import { WallTint } from './wallTint'
 import type { PlayerInfo, Point } from '../api/types'
@@ -57,6 +57,8 @@ export class GameScene {
   private chunkLayer = new Container()
   private wallLineLayer = new Container()
   private wallTint = new WallTint()
+  /** 필터를 적용할 영역. 월드 좌표라서 카메라를 따라 매 프레임 옮긴다. */
+  private wallFilterArea = new Rectangle()
   private crystalLayer = new Container()
   private trailLayer = new Container()
   private playerLayer = new Container()
@@ -94,7 +96,7 @@ export class GameScene {
 
     this.app.renderer.on('resize', () => this.updateScale())
     this.wallLineLayer.filters = [this.wallTint.filter]
-    this.wallLineLayer.filterArea = this.app.screen
+    this.wallLineLayer.filterArea = this.wallFilterArea
     this.updateScale()
     this.app.ticker.add((ticker) => this.tick(ticker.deltaMS))
     this.ready = true
@@ -432,7 +434,6 @@ export class GameScene {
 
     // 이동 빛
     this.trails = this.trails.filter((trail) => this.drawTrail(trail, t))
-    this.wallTint.update(t, this.world.x, this.world.y, this.scale)
 
     // 카메라는 내 캐릭터에 고정
     const me = this.myId ? this.playerViews.get(this.myId) : undefined
@@ -443,6 +444,14 @@ export class GameScene {
       this.world.position.set(width / 2 - camX * this.scale, height / 2 - camY * this.scale)
       this.stars.position.set(-camX * this.scale * 0.15, -camY * this.scale * 0.15)
     }
+
+    // 벽 색 필터: 지금 화면에 보이는 영역 전체
+    this.wallTint.update(t, this.world.x, this.world.y, this.scale)
+    const { width, height } = this.app.screen
+    this.wallFilterArea.x = -this.world.x / this.scale
+    this.wallFilterArea.y = -this.world.y / this.scale
+    this.wallFilterArea.width = width / this.scale
+    this.wallFilterArea.height = height / this.scale
 
     // 글리치 / 맥박
     for (const view of this.chunkViews.values()) {
