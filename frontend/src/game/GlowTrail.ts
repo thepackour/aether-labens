@@ -7,11 +7,12 @@ import type { Point } from '../api/types'
  *
  * 가운데 빛은 경로 주변의 작은 2D 격자 위에서 흐른다(빛 세기 + 갓 지나간 열기).
  * - 움직이는 방향으로 흘러가다가 벽(막힌 칸)을 만나면 넘어가지 못하고 튕겨 나와 반대로 흐르며, 일부는 옆으로 퍼진다.
+ * - 벽에 가까울수록 빛이 서서히 옅어져, 벽에 닿기 전에 사그라든다(벽에서 끊겨 보이지 않게).
  * - 옆으로 천천히 번지기도 하지만, 경로에서 멀어질수록 빨리 사라져 너무 넓게 퍼지지 않는다.
  * - 빛은 출발 지점에서 도착 지점까지 남는다. 칼로 자른 듯한 경계는 없다.
  *
  * 양옆으로는 훨씬 얇은 같은 빛 두 줄이 y = sin x / x, y = -sin x / x 모양으로 따라간다.
- * x = 0(가장 크게 벌어지는 곳)은 도착 지점이고, 벽이 가까우면 벽을 따라 부드럽게 휘어 비켜 간다.
+ * x = 0(가장 크게 벌어지는 곳)은 출발 지점이고 끝으로 갈수록 잦아든다. 벽이 가까우면 부드럽게 휘어 비켜 간다.
  */
 
 export const GLOW = {
@@ -85,6 +86,8 @@ export class GlowTrail {
   private readonly solid: Uint8Array
   /** 경로에서 멀리 떨어진 칸일수록 빛이 빨리 사라지게 하는 추가 감쇠(1/ms) */
   private readonly fade: Float32Array
+  /** 벽에서 떨어진 정도(0 = 벽에 붙음, 1 = 충분히 멂). 그릴 때 빛 세기에 곱한다. */
+  private readonly wallFade: Float32Array
   /** 앞으로 흐르는 빛 / 벽에 튕겨 뒤로 흐르는 빛 */
   private energy: Float32Array
   private energyB: Float32Array
@@ -96,7 +99,9 @@ export class GlowTrail {
   private readonly step: number
   private strandEnergy: Float32Array
   private strandEnergyB: Float32Array
-  private readonly strandTex: CanvasTexture
+  /** 두 곡선은 벽과의 거리가 달라 텍스처를 따로 쓴다 */
+  private readonly strandTex: [CanvasTexture, CanvasTexture]
+  private readonly strandWallFade: [Float32Array, Float32Array]
 
   constructor(
     private readonly from: Point,
@@ -120,6 +125,7 @@ export class GlowTrail {
     const n = this.nx * this.ny
     this.solid = new Uint8Array(n)
     this.fade = new Float32Array(n)
+    this.wallFade = new Float32Array(n)
     this.energy = new Float32Array(n)
     this.energyB = new Float32Array(n)
     this.heat = new Float32Array(n)
@@ -137,6 +143,7 @@ export class GlowTrail {
         this.fade[k] = Math.max(side, back, ahead) * 0.03
       }
     }
+    this.computeWallFade()
     this.field = new CanvasTexture(this.nx, this.ny)
     const sprite = new Sprite(this.field.texture)
     const origin = this.toWorld(this.s0, this.u0)
@@ -151,16 +158,19 @@ export class GlowTrail {
     const bins = Math.ceil((this.length + T * 0.45) / this.step)
     this.strandEnergy = new Float32Array(bins)
     this.strandEnergyB = new Float32Array(bins)
-    this.strandTex = new CanvasTexture(bins, PROFILE_H)
+    this.strandTex = [new CanvasTexture(bins, PROFILE_H), new CanvasTexture(bins, PROFILE_H)]
+    this.strandWallFade = [new Float32Array(bins), new Float32Array(bins)]
     const limits = this.strandLimits(bins)
-    for (const side of [1, -1] as const) {
+    for (const [n, side] of [[0, 1], [1, -1]] as const) {
       const pts: PixiPoint[] = []
       for (let i = 0; i <= bins; i++) {
         const s = i * this.step
-        const w = this.toWorld(s, this.strandOffset(s, side, limits.pos[Math.min(i, bins - 1)], limits.neg[Math.min(i, bins - 1)]))
+        const u = this.strandOffset(s, side, limits.pos[Math.min(i, bins - 1)], limits.neg[Math.min(i, bins - 1)])
+        const w = this.toWorld(s, u)
         pts.push(new PixiPoint(w.x, w.y))
+        if (i < bins) this.strandWallFade[n][i] = this.wallFadeAt(s, u)
       }
-      this.root.addChild(new MeshRope({ texture: this.strandTex.texture, points: pts, width: T * 0.22 }))
+      this.root.addChild(new MeshRope({ texture: this.strandTex[n].texture, points: pts, width: T * 0.22 }))
     }
   }
 
@@ -198,7 +208,7 @@ export class GlowTrail {
   destroy() {
     if (!this.root.destroyed) this.root.destroy({ children: true })
     this.field.destroy()
-    this.strandTex.destroy()
+    for (const t of this.strandTex) t.destroy()
   }
 
   // ------------------------------------------------------------ 가운데 빛
@@ -348,7 +358,7 @@ export class GlowTrail {
       data[o] = r + (255 - r) * white
       data[o + 1] = g + (255 - g) * white
       data[o + 2] = b + (255 - b) * white
-      data[o + 3] = Math.round(255 * (1 - Math.exp(-e * GLOW.intensity * 0.9)))
+      data[o + 3] = Math.round(255 * (1 - Math.exp(-e * GLOW.intensity * 0.9)) * this.wallFade[k])
     }
     this.field.flush()
     return lit
@@ -394,30 +404,68 @@ export class GlowTrail {
   /** @return 빛이 남아 있으면 1 */
   private drawStrands(): number {
     const e = this.strandEnergy.map((v, i) => Math.min(1, v + this.strandEnergyB[i]))
-    const data = this.strandTex.image.data
     const W = e.length
     let lit = 0
-    for (let i = 0; i < W; i++) {
-      const k = (e[Math.max(0, i - 1)] + 2 * e[i] + e[Math.min(W - 1, i + 1)]) / 4
-      if (k > 0) lit = 1
-      const tint = mixColor(GLOW.secondary, GLOW.color, Math.pow(k, 0.6))
-      const r = (tint >> 16) & 0xff
-      const g = (tint >> 8) & 0xff
-      const b = tint & 0xff
-      const amp = Math.min(1, k * 0.6 * GLOW.intensity)
-      for (let y = 0; y < PROFILE_H; y++) {
-        const d = Math.abs((y + 0.5) / PROFILE_H - 0.5) * 2
-        const glow = Math.exp(-d * d * 7) * (1 - d * d)
-        const core = Math.exp(-d * d * 60) * k
-        const o = (y * W + i) * 4
-        data[o] = r + (255 - r) * core
-        data[o + 1] = g + (255 - g) * core
-        data[o + 2] = b + (255 - b) * core
-        data[o + 3] = Math.round(255 * Math.min(1, amp * (glow * 0.8 + core * 0.6)))
+    for (const n of [0, 1] as const) {
+      const data = this.strandTex[n].image.data
+      const wf = this.strandWallFade[n]
+      for (let i = 0; i < W; i++) {
+        const k = (e[Math.max(0, i - 1)] + 2 * e[i] + e[Math.min(W - 1, i + 1)]) / 4
+        if (k > 0) lit = 1
+        const tint = mixColor(GLOW.secondary, GLOW.color, Math.pow(k, 0.6))
+        const r = (tint >> 16) & 0xff
+        const g = (tint >> 8) & 0xff
+        const b = tint & 0xff
+        const amp = Math.min(1, k * 0.6 * GLOW.intensity) * wf[i]
+        for (let y = 0; y < PROFILE_H; y++) {
+          const d = Math.abs((y + 0.5) / PROFILE_H - 0.5) * 2
+          const glow = Math.exp(-d * d * 7) * (1 - d * d)
+          const core = Math.exp(-d * d * 60) * k
+          const o = (y * W + i) * 4
+          data[o] = r + (255 - r) * core
+          data[o + 1] = g + (255 - g) * core
+          data[o + 2] = b + (255 - b) * core
+          data[o + 3] = Math.round(255 * Math.min(1, amp * (glow * 0.8 + core * 0.6)))
+        }
+      }
+      this.strandTex[n].flush()
+    }
+    return lit
+  }
+
+  /** 격자 칸마다 가장 가까운 벽까지의 거리로 wallFade 를 채운다. */
+  private computeWallFade() {
+    const T = this.tile
+    const { nx, ny, h, solid } = this
+    const R = Math.ceil((T * 0.75) / h)
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i
+        if (solid[k]) continue
+        let best = Infinity
+        for (let dj = -R; dj <= R; dj++) {
+          const jj = j + dj
+          if (jj < 0 || jj >= ny) continue
+          for (let di = -R; di <= R; di++) {
+            const ii = i + di
+            if (ii < 0 || ii >= nx || !solid[jj * nx + ii]) continue
+            // 벽 칸 가장자리까지의 거리(칸 중심끼리 거리에서 반 칸을 뺀다)
+            const dx = Math.max(0, Math.abs(di) - 0.5) * h
+            const dy = Math.max(0, Math.abs(dj) - 0.5) * h
+            best = Math.min(best, Math.hypot(dx, dy))
+          }
+        }
+        this.wallFade[k] = smoothstep(T * 0.05, T * 0.6, best)
       }
     }
-    this.strandTex.flush()
-    return lit
+  }
+
+  /** 경로 좌표(s, u)의 wallFade. 격자 밖이면 1. */
+  private wallFadeAt(s: number, u: number): number {
+    const i = Math.floor((s - this.s0) / this.h)
+    const j = Math.floor((u - this.u0) / this.h)
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return 1
+    return this.wallFade[j * this.nx + i]
   }
 
   /**
@@ -445,11 +493,11 @@ export class GlowTrail {
     return { pos: smooth(raw(1)), neg: smooth(raw(-1)) }
   }
 
-  /** y = side * sin x / x. x = 0 은 도착 지점이고 출발 지점 쪽으로 갈수록 x 가 커진다. */
+  /** y = side * sin x / x. x = 0 은 출발 지점이고 도착 지점 쪽으로 갈수록 x 가 커진다(처음에 크고 끝으로 갈수록 작아짐). */
   private strandOffset(s: number, side: 1 | -1, posLimit: number, negLimit: number): number {
     const T = this.tile
     const wavelength = Math.max(T * 2.6, this.length / 3.5)
-    const x = (Math.max(0, this.length - s) / wavelength) * 2 * Math.PI
+    const x = (Math.max(0, s) / wavelength) * 2 * Math.PI
     const sinc = x < 1e-4 ? 1 : Math.sin(x) / x
     const u = side * T * 0.55 * sinc
     // 벽 쪽으로는 부드럽게 눌린다
