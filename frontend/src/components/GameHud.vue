@@ -177,7 +177,32 @@ button:focus-visible {
   box-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg);
 }
 .block {
-  color: #ff7fe2;
+  animation: rainbow 14s linear infinite;
+}
+/* 어느 색에서도 어두운 배경 위에서 읽히게 밝은 색만 돈다 */
+@keyframes rainbow {
+  0%,
+  100% {
+    color: #ff8a8a;
+  }
+  16% {
+    color: #ffc46b;
+  }
+  32% {
+    color: #f4f07a;
+  }
+  48% {
+    color: #7dff9b;
+  }
+  64% {
+    color: #6fe3ff;
+  }
+  80% {
+    color: #a99bff;
+  }
+  90% {
+    color: #ff8fe6;
+  }
 }
 .toast {
   position: absolute;
