@@ -88,6 +88,13 @@ func TestCrackedBlockBreaks(t *testing.T) {
 	if first.To != pt(42, 40) || f.w.Get(pt(43, 40)).Value() != 1 || len(first.ChangedCells) != 1 {
 		t.Fatalf("got %+v", first)
 	}
+	// 붙어 있는 채로 밀면 깨지지 않는다
+	if r, _ := f.svc.MovePlayer(f.me, right); r.To != pt(42, 40) || len(r.ChangedCells) != 0 || f.w.Get(pt(43, 40)).Value() != 1 {
+		t.Fatalf("got %+v", r)
+	}
+	// 떨어졌다가 다시 부딪히면 깨진다
+	f.w.Set(pt(39, 40), world.NewCell(world.Wall, 0))
+	f.svc.MovePlayer(f.me, left)
 	f.svc.MovePlayer(f.me, right)
 	if f.w.TypeAt(pt(43, 40)) != world.Empty {
 		t.Fatal("내구도 0이면 부서져야 합니다")
@@ -119,6 +126,19 @@ func TestColorBlockUsesDailyMovesAndStopsBeforeCrystal(t *testing.T) {
 	f.w.Set(pt(45, 45), color)
 	if _, err := f.svc.MoveBlock(f.me, pt(45, 45), right); code(err) != "DAILY_LIMIT_REACHED" {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestColorBlockCracksOnlyWhenItMoves(t *testing.T) {
+	f := newFixture(t)
+	f.w.Set(pt(42, 42), world.NewCell(world.Color, 3))
+	f.w.Set(pt(45, 42), world.NewCell(world.Cracked, 2))
+	if r, _ := f.svc.MoveBlock(f.me, pt(42, 42), right); r.To != pt(44, 42) || f.w.Get(pt(45, 42)).Value() != 1 || r.Me.ColorMovesLeft != 1 {
+		t.Fatalf("got %+v", r)
+	}
+	// 붙어 있는 채로 밀면 깨지지 않고 횟수도 쓰지 않는다
+	if r, _ := f.svc.MoveBlock(f.me, pt(44, 42), right); len(r.ChangedCells) != 0 || f.w.Get(pt(45, 42)).Value() != 1 || r.Me.ColorMovesLeft != 1 {
+		t.Fatalf("got %+v", r)
 	}
 }
 
