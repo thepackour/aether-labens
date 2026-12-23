@@ -8,6 +8,10 @@ defineEmits<{ leave: []; save: [] }>()
 
 const score = computed(() => props.state.me?.score ?? 0)
 const atom = computed(() => atomOf(score.value))
+const progress = computed(() => {
+  const { from, next } = atom.value
+  return next === null ? 100 : ((score.value - from) / (next - from)) * 100
+})
 
 const connectionLabel = computed(
   () =>
@@ -23,10 +27,18 @@ const connectionLabel = computed(
 <template>
   <div class="hud">
     <div class="top">
-      <div v-if="state.me" class="item" title="다음 원소까지 점수">
+      <div v-if="state.me" class="item atom" title="다음 원소까지">
         <b>{{ atom.symbol }}</b>
-        <span>{{ atom.name }}</span>
-        <span class="muted">{{ score }}<template v-if="atom.next !== null"> / {{ atom.next }}</template></span>
+        <span
+          class="progress"
+          role="progressbar"
+          aria-label="다음 원소까지"
+          :aria-valuenow="Math.round(progress)"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <span :style="{ width: `${progress}%` }" />
+        </span>
       </div>
       <div class="item">
         <span class="crystal">결정</span>
@@ -81,6 +93,22 @@ const connectionLabel = computed(
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
+}
+.atom {
+  align-items: center;
+  gap: 8px;
+}
+.progress {
+  width: 80px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg);
+}
+.progress > span {
+  display: block;
+  height: 100%;
+  background: #7ff3ff;
+  transition: width 0.3s;
 }
 .actions {
   display: flex;
