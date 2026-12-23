@@ -570,10 +570,11 @@ export class GameScene {
     view.x = from.x
     view.y = from.y
     view.anim = { from, to, start: this.time, duration: Math.min(70 + cells * 16, 260), done }
-    const glow = new GlowTrail(from, to, TILE, (x, y) => {
+    const blocked = (x: number, y: number) => {
       const c = this.store.getCell(x, y)
       return c === undefined || isSolid(c)
-    })
+    }
+    const glow = new GlowTrail(from, to, TILE, blocked, this.store.players.get(id)?.look.trail === 1)
     this.trailLayer.addChild(glow.root)
     this.trails.push({ glow, view, anim: view.anim })
   }

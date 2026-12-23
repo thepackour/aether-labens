@@ -214,7 +214,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		p.UseColorMove(a.PlayerSvc.Today())
 		p.AddScore(7)
 		p.AddElectron()
-		p.SetLook(player.Look{Proton: 3, Effect: 1})
+		p.SetLook(player.Look{Proton: 3, Effect: 1, Trail: 1})
 		p.AddEnergy("radio", 2)
 		p.AddGlow(p.Position())
 		return nil

@@ -11,7 +11,7 @@ import type { Point } from '../api/types'
  * - 옆으로 천천히 번지기도 하지만, 경로에서 멀어질수록 빨리 사라져 너무 넓게 퍼지지 않는다.
  * - 빛은 출발 지점에서 도착 지점까지 남는다. 칼로 자른 듯한 경계는 없다.
  *
- * 양옆으로는 훨씬 얇은 같은 빛 두 줄이 y = ±0.8·(1 - x/f)·sin(f·π·e^(-0.02x)) 모양으로 따라간다(x = 0 출발, x = f 도착, 단위는 칸).
+ * 꾸미기에서 사인파를 산 플레이어는(sine) 양옆으로 훨씬 얇은 같은 빛 두 줄이 y = ±0.8·(1 - x/f)·sin(f·π·e^(-0.02x)) 모양으로 따라간다(x = 0 출발, x = f 도착, 단위는 칸).
  * 끝으로 갈수록 폭이 줄어 도착 지점에서 0 이 된다. 곡선은 벽에 막히지 않고 블록 위로 지나간다.
  */
 
@@ -110,6 +110,7 @@ export class GlowTrail {
     to: Point,
     private readonly tile: number,
     private readonly isBlocked: (x: number, y: number) => boolean,
+    private readonly sine: boolean,
   ) {
     const T = tile
     const cells = Math.abs(to.x - from.x) + Math.abs(to.y - from.y)
@@ -173,7 +174,7 @@ export class GlowTrail {
     const strandSprite = new Sprite(this.strandTex.texture)
     const ss = this.strandScale
     strandSprite.setFromMatrix(new Matrix(this.dir.x * ss, this.dir.y * ss, this.normal.x * ss, this.normal.y * ss, origin.x, origin.y))
-    this.root.addChild(strandSprite)
+    if (sine) this.root.addChild(strandSprite)
   }
 
   /** 이동이 끝났음을 알린다. 이후엔 새 빛을 만들지 않고 남은 빛만 관성으로 밀리며 사라진다. */
@@ -196,10 +197,10 @@ export class GlowTrail {
     }
 
     this.stepField(dt)
-    this.stepStrands(dt)
+    if (this.sine) this.stepStrands(dt)
     this.flow *= Math.exp(-dt / (this.moving ? 400 : 280))
 
-    const lit = this.drawField() | this.drawStrands()
+    const lit = this.drawField() | (this.sine ? this.drawStrands() : 0)
     if (!this.moving && !lit) {
       this.destroy()
       return false
