@@ -50,7 +50,7 @@ export const ACHIEVEMENTS: readonly AchievementInfo[] = [
   { id: 'contraction', category: 'challenge', name: '길이 수축', description: '50칸 이상의 거리를 한 번에 이동' },
   { id: 'quantum-leap', category: 'challenge', name: '양자 도약', description: 'X선 에너지를 소모하여 순간이동' },
   { id: 'excited', category: 'challenge', name: '들뜬 상태', description: '가시광선 에너지를 소모하여 커스터마이징' },
-  { id: 'expanding', category: 'challenge', name: '우주 팽창', description: '암흑 에너지를 구매' },
+  { id: 'expanding', category: 'challenge', name: '우주 팽창', description: '관측 불가' },
   { id: 'to-the-sun', category: 'challenge', name: '수소 모아 태양까지', description: '에테르 결정 100개 이상 수집', crystals: 100 },
   ...fusions,
 ]
