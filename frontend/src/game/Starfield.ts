@@ -19,10 +19,13 @@ interface StarLayerSpec {
 
 /** 먼 층일수록 작고 어둡고 촘촘하다. 먼 것부터 그린다. */
 const LAYERS: StarLayerSpec[] = [
-  { depth: 0.015, size: 1024, stars: 15000, radius: [0.35, 0.65], alpha: [0.22, 0.75], clusters: 10, bright: 0 },
-  { depth: 0.04, size: 880, stars: 2600, radius: [0.45, 0.85], alpha: [0.3, 0.9], clusters: 6, bright: 0 },
-  { depth: 0.09, size: 1130, stars: 800, radius: [0.6, 1.1], alpha: [0.45, 1], clusters: 0, bright: 7 },
-  { depth: 0.17, size: 1370, stars: 220, radius: [0.8, 1.5], alpha: [0.6, 1], clusters: 0, bright: 7 },
+  { depth: 0.012, size: 900, stars: 20000, radius: [0.3, 0.6], alpha: [0.18, 0.65], clusters: 12, bright: 0 },
+  { depth: 0.025, size: 760, stars: 6000, radius: [0.35, 0.7], alpha: [0.22, 0.75], clusters: 8, bright: 0 },
+  { depth: 0.045, size: 640, stars: 2000, radius: [0.45, 0.8], alpha: [0.3, 0.85], clusters: 5, bright: 0 },
+  { depth: 0.075, size: 700, stars: 900, radius: [0.5, 0.95], alpha: [0.35, 0.95], clusters: 0, bright: 0 },
+  { depth: 0.11, size: 820, stars: 480, radius: [0.6, 1.1], alpha: [0.45, 1], clusters: 0, bright: 4 },
+  { depth: 0.16, size: 960, stars: 260, radius: [0.7, 1.3], alpha: [0.55, 1], clusters: 0, bright: 5 },
+  { depth: 0.23, size: 1100, stars: 130, radius: [0.9, 1.7], alpha: [0.65, 1], clusters: 0, bright: 6 },
 ]
 
 const NEBULA = { depth: 0.01, size: 1600, clouds: 26 }

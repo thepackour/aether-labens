@@ -11,14 +11,19 @@ interface LayerStyle extends ParallaxLayerSpec {
 
 /** 맵 뒤: 멀수록 작고 어둡다. 먼 것부터 그린다. */
 const BACK: LayerStyle[] = [
-  { depth: 0.3, spacing: 8, density: 0.4, seed: 11, fill: 0x0b0519, line: 0x2b1d52, alpha: 1, blur: 0 },
-  { depth: 0.55, spacing: 8, density: 0.4, seed: 23, fill: 0x0d061d, line: 0x3f2c75, alpha: 1, blur: 0 },
+  { depth: 0.16, spacing: 7, density: 0.55, seed: 11, fill: 0x090414, line: 0x1d1339, alpha: 1, blur: 0 },
+  { depth: 0.25, spacing: 7, density: 0.5, seed: 23, fill: 0x0a0417, line: 0x251945, alpha: 1, blur: 0 },
+  { depth: 0.36, spacing: 7, density: 0.45, seed: 41, fill: 0x0b051a, line: 0x2d1f54, alpha: 1, blur: 0 },
+  { depth: 0.5, spacing: 7, density: 0.42, seed: 59, fill: 0x0c061c, line: 0x372664, alpha: 1, blur: 0 },
+  { depth: 0.68, spacing: 7, density: 0.36, seed: 71, fill: 0x0d061d, line: 0x432f7a, alpha: 1, blur: 0 },
 ]
 
 /** 맵 앞: 가까울수록 크고 흐리다. */
 const FRONT: LayerStyle[] = [
-  { depth: 1.6, spacing: 8, density: 0.5, seed: 37, fill: 0x2a1a58, line: 0xb7a4ff, alpha: 0.42, blur: 3 },
-  { depth: 2.5, spacing: 8, density: 0.5, seed: 53, fill: 0x2a1a58, line: 0xb7a4ff, alpha: 0.36, blur: 4 },
+  { depth: 1.35, spacing: 7, density: 0.4, seed: 37, fill: 0x2a1a58, line: 0xb7a4ff, alpha: 0.34, blur: 2.5 },
+  { depth: 1.75, spacing: 7, density: 0.45, seed: 53, fill: 0x2a1a58, line: 0xb7a4ff, alpha: 0.34, blur: 3 },
+  { depth: 2.3, spacing: 7, density: 0.5, seed: 83, fill: 0x2a1a58, line: 0xb7a4ff, alpha: 0.32, blur: 3.5 },
+  { depth: 3.1, spacing: 7, density: 0.5, seed: 97, fill: 0x2a1a58, line: 0xb7a4ff, alpha: 0.28, blur: 4 },
 ]
 
 interface Layer {
@@ -124,7 +129,7 @@ function makeTexture(renderer: Renderer, shape: number, style: LayerStyle, tile:
     target,
     frame: new Rectangle(-pad, -pad, w * tile + pad * 2, h * tile + pad * 2),
     // 화면에 그려질 크기에 맞춘다. 흐린 것은 해상도가 낮아도 티가 나지 않는다
-    resolution: style.blur ? 1 : Math.max(1, style.depth * 2),
+    resolution: style.blur ? 1 : Math.max(0.5, style.depth * 2),
     antialias: true,
   })
   target.destroy({ children: true })
