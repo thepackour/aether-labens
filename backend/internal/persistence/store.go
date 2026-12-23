@@ -224,6 +224,7 @@ func (s *Store) LoadPlayers(ctx context.Context) ([]*player.Player, error) {
 		} else {
 			p.BackfillAchievements()
 		}
+		p.BackfillEnergies()
 		out = append(out, p)
 	}
 	return out, rows.Err()

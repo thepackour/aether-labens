@@ -15,10 +15,10 @@ const (
 	Radio       = "radio"
 	Microwave   = "microwave"
 	Infrared    = "infrared"
-	Visible     = "visible"
+	Visible     = player.VisibleEnergy
 	Ultraviolet = player.UltravioletEnergy
-	XRay        = "xray"
-	Gamma       = "gamma"
+	XRay        = player.XRayEnergy
+	Gamma       = player.GammaEnergy
 )
 
 type product struct {

@@ -150,6 +150,8 @@ export interface AchievementData {
   unlocked: Record<string, string>
   /** 지금까지 주운 에테르 결정. 상점에서 써도 줄지 않는다. */
   collected: number
+  /** 한 번이라도 얻은 에너지의 종류 수 */
+  energies: number
 }
 
 export interface UseResult {

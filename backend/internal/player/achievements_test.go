@@ -3,6 +3,7 @@ package player
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/thepackour/aether-labens/backend/internal/world"
 )
@@ -54,4 +55,28 @@ func TestBackfillGivesWhatOldPlayersAlreadyDid(t *testing.T) {
 	fresh := Restore("b", "b", "b", 0, world.Point{}, 0, 0, 0, nil)
 	fresh.BackfillAchievements()
 	unseen(t, fresh)
+}
+
+func TestThreeGoalsWithinAMinuteIsAChainReaction(t *testing.T) {
+	p := New("a", "a", "a", 0, world.Point{})
+	start := time.Now()
+	for _, s := range []int{0, 30, 61} { // 첫 번째와 세 번째가 1분 넘게 벌어졌다
+		p.RecordGoal(start.Add(time.Duration(s) * time.Second))
+	}
+	unseen(t, p)
+	p.RecordGoal(start.Add(90 * time.Second)) // 30, 61, 90초
+	unseen(t, p, ChainReaction)
+}
+
+func TestSpectrumNeedsEveryEnergyOnce(t *testing.T) {
+	p := New("a", "a", "a", 0, world.Point{})
+	p.RestoreItems(Items{ExtraMoves: 1, Look: Look{Proton: 1}, Energy: map[string]int{"radio": 1}})
+	p.BackfillEnergies()
+	for _, id := range []string{"radio", "infrared", UltravioletEnergy, XRayEnergy, XRayEnergy} {
+		p.AddEnergy(id, 1)
+		p.AddEnergy(id, -1)
+	}
+	unseen(t, p)
+	p.AddEnergy("microwave", 1)
+	unseen(t, p, Spectrum)
 }
