@@ -127,14 +127,14 @@ func TestAPI(t *testing.T) {
 	expectEvent(t, events, "player-moved", "cell-changed")
 
 	p, _ := a.Players.ByID(created["id"].(string))
-	_ = a.Queue.Run(func() error { p.AddScore(5); return nil })
-	if _, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); !reflect.DeepEqual(body["newAchievements"], []any{"first-goal", "fusion-2"}) {
+	_ = a.Queue.Run(func() error { p.AddScore(5); p.Unlock(player.QuantumLeap); return nil })
+	if _, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); !reflect.DeepEqual(body["newAchievements"], []any{"first-goal", "quantum-leap"}) {
 		t.Fatalf("new achievements %v", body["newAchievements"])
 	}
 	if status, body := call(t, "POST", srv.URL+"/api/achievements/seen", token, `{"ids":["first-goal"]}`); status != 200 {
 		t.Fatalf("seen %d %v", status, body)
 	}
-	if _, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); !reflect.DeepEqual(body["newAchievements"], []any{"fusion-2"}) {
+	if _, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); !reflect.DeepEqual(body["newAchievements"], []any{"quantum-leap"}) {
 		t.Fatalf("new achievements %v", body["newAchievements"])
 	}
 	if status, body := call(t, "GET", srv.URL+"/api/achievements", token, ""); status != 200 || len(body["unlocked"].(map[string]any)) != 2 || body["collected"] == nil {
@@ -213,6 +213,10 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	_ = a.Queue.Run(func() error {
 		p.UseColorMove(a.PlayerSvc.Today())
 		p.AddScore(7)
+		p.AddProton()
+		p.AddNeutron()
+		p.AddNeutron()
+		p.Fuse()
 		p.AddElectron()
 		p.SetLook(player.Look{Proton: 3, Effect: 1, Trail: 1})
 		p.AddEnergy("radio", 2)
@@ -230,7 +234,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	defer b.Close()
 	q, ok := b.Players.ByID(created.ID)
-	if !ok || q.Position() != pos || q.Name != "저장" || q.Score() != 7 || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
+	if !ok || q.Position() != pos || q.Name != "저장" || q.Score() != 7 || q.Element() != 2 || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
 		t.Fatalf("restored %+v", q)
 	}
 	if !reflect.DeepEqual(q.Items(), itemsBefore) {

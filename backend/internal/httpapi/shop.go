@@ -31,6 +31,15 @@ func (s *Server) shopBuy(w http.ResponseWriter, r *http.Request, p *player.Playe
 	writeJSON(w, http.StatusOK, out)
 }
 
+func (s *Server) fuse(w http.ResponseWriter, r *http.Request, p *player.Player) {
+	out, err := s.Shop.Fuse(p)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) useItem(w http.ResponseWriter, r *http.Request, p *player.Player) {
 	var req struct {
 		Item   string       `json:"item"`

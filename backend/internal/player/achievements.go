@@ -51,9 +51,12 @@ func (p *Player) Achievements() Achievements {
 func (p *Player) RestoreAchievements(a Achievements) { p.achievements = a }
 
 // BackfillAchievements 는 업적이 생기기 전부터 있던 플레이어에게 지금 상태로 알 수 있는 업적을 준다.
-// 주운 재화는 기록이 없어서 지금 가진 만큼만 센다. RestoreItems 다음에 부른다.
+// 주운 재화는 기록이 없어서 지금 가진 만큼만 센다. 원소와 아이템을 불러온 다음에 부른다.
 func (p *Player) BackfillAchievements() {
-	p.unlockByScore()
+	p.unlockFirstGoal()
+	for n := 2; n <= p.Element(); n++ {
+		p.Unlock(FusionID(n))
+	}
 	if p.items.Electrons > 0 || p.items.ExtraMoves > 0 || len(p.items.Energy) > 0 ||
 		p.items.Look != (Look{}) || p.items.XRayUsed > 0 {
 		p.Unlock(EtherMerch)
@@ -112,12 +115,9 @@ func (p *Player) recordCollected(n int) {
 	}
 }
 
-// unlockByScore: 점수는 색 블록을 색 칸에 넣어야만 오르므로, 점수가 있으면 첫 업적도 달성한 것이다.
-func (p *Player) unlockByScore() {
+// unlockFirstGoal: 점수는 색 블록을 색 칸에 넣어야만 오르므로, 점수가 있으면 첫 업적도 달성한 것이다.
+func (p *Player) unlockFirstGoal() {
 	if p.score > 0 {
 		p.Unlock(FirstGoal)
-	}
-	for n := 2; n <= AtomicNumber(p.score); n++ {
-		p.Unlock(FusionID(n))
 	}
 }

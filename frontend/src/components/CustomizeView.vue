@@ -64,7 +64,7 @@ async function apply() {
     </template>
 
     <div class="body">
-      <AtomPreview class="stage" :color="baseColor" :score="me.score" :electrons="me.electrons" :look="draft" :moving="slot.id === 'trail'" />
+      <AtomPreview class="stage" :color="baseColor" :element="me.element" :electrons="me.electrons" :look="draft" :moving="slot.id === 'trail'" />
 
       <div class="controls">
         <nav role="tablist" aria-label="꾸밀 곳">

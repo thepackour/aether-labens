@@ -44,7 +44,7 @@ export class AtomView {
   constructor(
     private readonly baseColor: number,
     private readonly isMe: boolean,
-    private score: number,
+    private element: number,
     electrons: number,
     private look: Look,
   ) {
@@ -132,11 +132,11 @@ export class AtomView {
     }
   }
 
-  /** 점수가 바뀌었을 때. 원소가 올라가면 now 부터 업그레이드 연출을 한다. */
-  setScore(score: number, now: number) {
+  /** 원소가 올라가면 now 부터 업그레이드 연출을 한다. */
+  setElement(element: number, now: number) {
     const before = this.atomicNumber
-    if (atomOf(score).number === before) return
-    this.score = score
+    if (element === before) return
+    this.element = element
     this.build()
     if (this.atomicNumber > before) this.upgradeStart = now
   }
@@ -160,7 +160,7 @@ export class AtomView {
   }
 
   private build() {
-    const { number, neutrons } = atomOf(this.score)
+    const { number, neutrons } = atomOf(this.element)
     const neutronColor = lookColor(this.look.neutron, NEUTRON_COLOR)
     this.atomicNumber = number
     for (const child of this.cluster.removeChildren()) child.destroy()

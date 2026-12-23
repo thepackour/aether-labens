@@ -1,5 +1,5 @@
 /** 이름은 백엔드 internal/shop/catalog.go 와 맞춘다. 가격과 보유 개수는 서버가 준다. */
-export type ItemId = 'electron' | EnergyId
+export type ItemId = 'proton' | 'neutron' | 'electron' | EnergyId
 export type EnergyId = 'radio' | 'microwave' | 'infrared' | 'visible' | 'ultraviolet' | 'xray' | 'gamma'
 
 export interface ItemInfo {
@@ -24,6 +24,20 @@ const energy = (id: EnergyId, name: string, color: string, waves: number, descri
 })
 
 export const ITEMS: readonly ItemInfo[] = [
+  {
+    id: 'proton',
+    category: 'particle',
+    name: '양성자',
+    color: '#ff7a8a',
+    description: '핵융합의 재료다. 하나 더하면 다음 원소가 된다.',
+  },
+  {
+    id: 'neutron',
+    category: 'particle',
+    name: '중성자',
+    color: '#b9bdd6',
+    description: '핵융합의 재료다. 양성자끼리 밀어내는 핵을 붙잡아 준다.',
+  },
   {
     id: 'electron',
     category: 'particle',

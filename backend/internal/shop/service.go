@@ -68,9 +68,12 @@ func (s *Service) Buy(p *player.Player, id string) (Response, error) {
 			return apperr.New(apperr.NotOnSale)
 		}
 		if limit := maxOwned(p, id); limit != nil && owned(p, id) >= *limit {
-			return apperr.New(apperr.ElectronLimit)
+			if id == Electron {
+				return apperr.New(apperr.ElectronLimit)
+			}
+			return apperr.New(apperr.FusionParticleLimit)
 		}
-		price := item.priceAt(owned(p, id))
+		price := item.priceAt(bought(p, id))
 		if p.Crystals < price {
 			return apperr.New(apperr.NotEnoughCrystals)
 		}
@@ -81,11 +84,29 @@ func (s *Service) Buy(p *player.Player, id string) (Response, error) {
 			p.AddElectron()
 			p.Unlock(player.Stabilization)
 			s.Broadcaster.Publish(realtime.PlayerUpdated, player.ToResponse(p), p.Position())
+		case Proton:
+			p.AddProton()
+		case Neutron:
+			p.AddNeutron()
 		case Gamma:
 			p.AddExtraMove()
 		default:
 			p.AddEnergy(id, 1)
 		}
+		out = s.response(p)
+		return nil
+	})
+	return out, err
+}
+
+// Fuse 는 산 양성자와 중성자로 핵융합해 다음 원소가 된다.
+func (s *Service) Fuse(p *player.Player) (Response, error) {
+	var out Response
+	err := s.Queue.Run(func() error {
+		if !p.Fuse() {
+			return apperr.New(apperr.FusionNotReady)
+		}
+		s.Broadcaster.Publish(realtime.PlayerUpdated, player.ToResponse(p), p.Position())
 		out = s.response(p)
 		return nil
 	})
@@ -207,8 +228,7 @@ func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point
 func (s *Service) response(p *player.Player) Response {
 	offers := make([]Offer, 0, len(catalog))
 	for _, item := range catalog {
-		n := owned(p, item.id)
-		offers = append(offers, Offer{ID: item.id, Price: item.priceAt(n), Owned: n,
+		offers = append(offers, Offer{ID: item.id, Price: item.priceAt(bought(p, item.id)), Owned: owned(p, item.id),
 			Max: maxOwned(p, item.id), OnSale: item.onSale})
 	}
 	return Response{Offers: offers, Me: s.PlayerSvc.ToMyResponse(p, nil)}
@@ -216,6 +236,10 @@ func (s *Service) response(p *player.Player) Response {
 
 func owned(p *player.Player, id string) int {
 	switch id {
+	case Proton:
+		return p.Protons()
+	case Neutron:
+		return p.Neutrons()
 	case Electron:
 		return p.Electrons()
 	case Gamma:
@@ -225,11 +249,31 @@ func owned(p *player.Player, id string) int {
 	}
 }
 
-// maxOwned: 전자는 지금 원소의 원자 번호까지만 가질 수 있다.
+// bought 는 가격을 올리는 데 쓰는, 지금까지 산 개수다. 양성자와 중성자는 핵융합에 쓴 것도 센다.
+func bought(p *player.Player, id string) int {
+	switch id {
+	case Proton:
+		return p.ProtonsBought()
+	case Neutron:
+		return p.NeutronsBought()
+	default:
+		return owned(p, id)
+	}
+}
+
+// maxOwned: 전자는 지금 원소의 원자 번호까지, 양성자와 중성자는 다음 핵융합에 필요한 만큼만 가질 수 있다.
 func maxOwned(p *player.Player, id string) *int {
-	if id != Electron {
+	recipe, _ := p.NextFusion()
+	var n int
+	switch id {
+	case Proton:
+		n = recipe.Protons
+	case Neutron:
+		n = recipe.Neutrons
+	case Electron:
+		n = p.Element()
+	default:
 		return nil
 	}
-	n := player.AtomicNumber(p.Score())
 	return &n
 }
