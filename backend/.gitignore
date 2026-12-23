@@ -1,6 +1,4 @@
-.gradle/
-build/
-.idea/
-*.iml
-out/
-data/
+/bin/
+/server
+*.test
+coverage.out

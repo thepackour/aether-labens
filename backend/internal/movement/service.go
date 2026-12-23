@@ -1,0 +1,168 @@
+package movement
+
+import (
+	"github.com/thepackour/aether-labens/backend/internal/apperr"
+	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/player"
+	"github.com/thepackour/aether-labens/backend/internal/realtime"
+	"github.com/thepackour/aether-labens/backend/internal/world"
+)
+
+type CellChange struct {
+	X    int `json:"x"`
+	Y    int `json:"y"`
+	Cell int `json:"cell"`
+}
+
+type MoveResponse struct {
+	From         world.Point       `json:"from"`
+	To           world.Point       `json:"to"`
+	Collected    []world.Point     `json:"collected"`
+	ChangedCells []CellChange      `json:"changedCells"`
+	Me           player.MyResponse `json:"me"`
+	EventID      int64             `json:"eventId"`
+}
+
+// Service 의 모든 계산은 명령 큐에서 하나씩 순서대로 처리된다.
+type Service struct {
+	World       *world.World
+	Crystals    *crystal.Field
+	Players     *player.Repository
+	PlayerSvc   *player.Service
+	Queue       *world.Queue
+	Broadcaster *realtime.Broadcaster
+	ViewRadius  int
+	DailyMoves  int
+}
+
+func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error) {
+	var out MoveResponse
+	err := s.Queue.Run(func() error {
+		if !p.Online() {
+			return apperr.New(apperr.PlayerOffline)
+		}
+		r := Slide(s.board(), p.Position(), d, false)
+
+		collected := []world.Point{}
+		for _, pt := range r.Passed {
+			if s.Crystals.Take(pt) {
+				collected = append(collected, pt)
+			}
+		}
+		p.AddCrystals(len(collected))
+
+		from := r.Start
+		p.MoveTo(r.End)
+		s.Players.Reindex(p, &from)
+
+		changed := s.applyHit(r.Hit)
+
+		points := append([]world.Point{from, r.End}, collected...)
+		e := s.Broadcaster.Publish(realtime.PlayerMoved, struct {
+			ID         string        `json:"id"`
+			Name       string        `json:"name"`
+			ColorIndex int           `json:"colorIndex"`
+			Score      int           `json:"score"`
+			From       world.Point   `json:"from"`
+			To         world.Point   `json:"to"`
+			Collected  []world.Point `json:"collected"`
+		}{p.ID, p.Name, p.ColorIndex, p.Score(), from, r.End, collected}, points...)
+
+		out = MoveResponse{From: from, To: r.End, Collected: collected, ChangedCells: changed,
+			Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: e.ID}
+		return nil
+	})
+	return out, err
+}
+
+func (s *Service) MoveBlock(p *player.Player, block world.Point, d Direction) (MoveResponse, error) {
+	var out MoveResponse
+	err := s.Queue.Run(func() error {
+		if !p.Online() {
+			return apperr.New(apperr.PlayerOffline)
+		}
+		cell := s.World.Get(block)
+		if !s.World.InBounds(block) || cell.Type() != world.Color {
+			return apperr.New(apperr.NotAColorBlock)
+		}
+		me := p.Position()
+		if abs(block.X-me.X) > s.ViewRadius || abs(block.Y-me.Y) > s.ViewRadius {
+			return apperr.New(apperr.BlockOutOfView)
+		}
+		today := s.PlayerSvc.Today()
+		if p.ColorMovesLeft(today, s.DailyMoves) <= 0 {
+			return apperr.New(apperr.DailyLimitReached)
+		}
+
+		r := Slide(s.board(), block, d, true)
+		hitsCracked := r.Hit != nil && s.World.InBounds(*r.Hit) && s.World.TypeAt(*r.Hit) == world.Cracked
+		if !r.Moved() && !hitsCracked {
+			// 꼼짝도 안 하면 횟수를 쓰지 않는다
+			out = MoveResponse{From: block, To: block, Collected: []world.Point{}, ChangedCells: []CellChange{},
+				Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: s.Broadcaster.LastEventID()}
+			return nil
+		}
+		p.UseColorMove(today)
+
+		changed := []CellChange{}
+		eventID := s.Broadcaster.LastEventID()
+		if r.Moved() {
+			s.World.Set(block, world.EmptyCell)
+			s.World.Set(r.End, cell)
+			changed = append(changed, s.change(block), s.change(r.End))
+			eventID = s.Broadcaster.Publish(realtime.BlockMoved, struct {
+				By   string      `json:"by"`
+				From world.Point `json:"from"`
+				To   world.Point `json:"to"`
+				Cell int         `json:"cell"`
+			}{p.ID, block, r.End, int(cell)}, block, r.End).ID
+		}
+		changed = append(changed, s.applyHit(r.Hit)...)
+
+		out = MoveResponse{From: block, To: r.End, Collected: []world.Point{}, ChangedCells: changed,
+			Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: eventID}
+		return nil
+	})
+	return out, err
+}
+
+// applyHit: 금 간 블록에 부딪히면 내구도가 1 줄고, 0이 되면 부서져 빈칸이 된다.
+func (s *Service) applyHit(hit *world.Point) []CellChange {
+	if hit == nil || !s.World.InBounds(*hit) {
+		return []CellChange{}
+	}
+	cell := s.World.Get(*hit)
+	if cell.Type() != world.Cracked {
+		return []CellChange{}
+	}
+	durability := cell.Value() - 1
+	if durability <= 0 {
+		s.World.Set(*hit, world.EmptyCell)
+	} else {
+		s.World.Set(*hit, world.NewCell(world.Cracked, durability))
+	}
+	c := s.change(*hit)
+	s.Broadcaster.Publish(realtime.CellChanged, c, *hit)
+	return []CellChange{c}
+}
+
+func (s *Service) change(p world.Point) CellChange {
+	return CellChange{X: p.X, Y: p.Y, Cell: int(s.World.Get(p))}
+}
+
+type board struct{ s *Service }
+
+func (b board) Solid(p world.Point) bool {
+	return !b.s.World.InBounds(p) || b.s.World.TypeAt(p).Solid()
+}
+func (b board) Occupied(p world.Point) bool   { _, ok := b.s.Players.OnlineAt(p); return ok }
+func (b board) HasCrystal(p world.Point) bool { return b.s.Crystals.Has(p) }
+
+func (s *Service) board() Board { return board{s} }
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

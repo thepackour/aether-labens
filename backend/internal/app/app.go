@@ -1,0 +1,156 @@
+// Package app 은 도메인들을 엮어 서버 하나로 만든다.
+package app
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
+
+	"github.com/thepackour/aether-labens/backend/internal/config"
+	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/httpapi"
+	"github.com/thepackour/aether-labens/backend/internal/movement"
+	"github.com/thepackour/aether-labens/backend/internal/persistence"
+	"github.com/thepackour/aether-labens/backend/internal/player"
+	"github.com/thepackour/aether-labens/backend/internal/realtime"
+	"github.com/thepackour/aether-labens/backend/internal/world"
+)
+
+type App struct {
+	Config      config.Config
+	World       *world.World
+	Queue       *world.Queue
+	Broadcaster *realtime.Broadcaster
+	Players     *player.Repository
+	Crystals    *crystal.Field
+	PlayerSvc   *player.Service
+	CrystalSvc  *crystal.Service
+	Movement    *movement.Service
+	Store       *persistence.Store // DB_URL 이 없으면 nil (메모리만)
+	Snapshotter *persistence.Snapshotter
+
+	stop     chan struct{}
+	stopOnce sync.Once
+	wg       sync.WaitGroup
+}
+
+// New 는 DB 에 저장된 상태를 불러오고, 없는 청크는 시드로 만들고, 재화가 없으면 새로 뿌린다.
+func New(ctx context.Context, cfg config.Config) (*App, error) {
+	a := &App{Config: cfg, stop: make(chan struct{})}
+
+	var savedChunks []persistence.ChunkRow
+	var savedPlayers []*player.Player
+	var savedCrystals []world.Point
+	if cfg.DBURL != "" {
+		dsn, err := persistence.DSN(cfg.DBURL, cfg.DBUsername, cfg.DBPassword)
+		if err != nil {
+			return nil, err
+		}
+		store, err := persistence.Open(dsn)
+		if err != nil {
+			return nil, err
+		}
+		a.Store = store
+		if err := store.Migrate(ctx); err != nil {
+			return nil, err
+		}
+		if savedChunks, err = store.LoadChunks(ctx); err != nil {
+			return nil, fmt.Errorf("청크를 불러오지 못했습니다: %w", err)
+		}
+		if savedPlayers, err = store.LoadPlayers(ctx); err != nil {
+			return nil, fmt.Errorf("플레이어를 불러오지 못했습니다: %w", err)
+		}
+		if savedCrystals, err = store.LoadCrystals(ctx); err != nil {
+			return nil, fmt.Errorf("재화를 불러오지 못했습니다: %w", err)
+		}
+	} else {
+		slog.Warn("DB_URL 이 없어 메모리에만 저장합니다. 서버를 다시 켜면 진행 상황이 사라집니다.")
+	}
+
+	a.World = world.Generate(cfg.WorldSeed, cfg.WidthChunks, cfg.HeightChunks)
+	loaded := 0
+	for _, row := range savedChunks {
+		if !a.World.HasChunk(row.CX, row.CY) {
+			continue // 맵이 줄었으면 밖의 청크는 무시한다
+		}
+		c, err := world.LoadChunk(row.CX, row.CY, row.Cells)
+		if err != nil {
+			return nil, err
+		}
+		if err := a.World.PutChunk(c); err != nil {
+			return nil, err
+		}
+		loaded++
+	}
+	slog.Info("맵을 준비했습니다", "width", cfg.WidthChunks, "height", cfg.HeightChunks,
+		"fromDB", loaded, "generated", cfg.WidthChunks*cfg.HeightChunks-loaded)
+
+	a.Queue = world.NewQueue()
+	a.Broadcaster = realtime.NewBroadcaster()
+	a.Players = player.NewRepository()
+	a.Crystals = crystal.NewField()
+	for _, p := range savedPlayers {
+		a.Players.Save(p)
+	}
+	slog.Info("플레이어를 불러왔습니다", "count", len(savedPlayers))
+
+	a.PlayerSvc = &player.Service{Players: a.Players, World: a.World, Crystals: a.Crystals, Queue: a.Queue,
+		Broadcaster: a.Broadcaster, Location: cfg.Location, DailyMoves: cfg.DailyColorMoves}
+	a.CrystalSvc = &crystal.Service{Field: a.Crystals, World: a.World, Queue: a.Queue, Broadcaster: a.Broadcaster,
+		Location: cfg.Location, Daily: cfg.DailyCrystals,
+		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok }}
+	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
+		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
+
+	if len(savedCrystals) == 0 {
+		if err := a.CrystalSvc.Respawn(false); err != nil {
+			return nil, err
+		}
+	} else {
+		a.Crystals.Load(savedCrystals)
+	}
+
+	if a.Store != nil {
+		a.Snapshotter = &persistence.Snapshotter{Store: a.Store, World: a.World, Players: a.Players,
+			Crystals: a.Crystals, Queue: a.Queue}
+	}
+	return a, nil
+}
+
+// Start 는 주기 저장과 매일 재화 뿌리기를 시작한다.
+func (a *App) Start() {
+	a.wg.Add(1)
+	go func() { defer a.wg.Done(); a.CrystalSvc.RunDaily(a.stop) }()
+	if a.Snapshotter != nil {
+		a.wg.Add(1)
+		go func() { defer a.wg.Done(); a.Snapshotter.Run(a.Config.SnapshotInterval, a.stop) }()
+	}
+}
+
+func (a *App) Handler() http.Handler {
+	s := &httpapi.Server{World: a.World, Crystals: a.Crystals, Players: a.Players, PlayerSvc: a.PlayerSvc,
+		Movement: a.Movement, Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: a.Config.ViewRadius,
+		DailyMoves: a.Config.DailyColorMoves, AllowedOrigins: a.Config.AllowedOrigins}
+	return s.Handler()
+}
+
+// Close 는 백그라운드 작업을 멈추고 마지막으로 한 번 더 저장한다.
+func (a *App) Close() {
+	a.stopOnce.Do(func() {
+		close(a.stop)
+		a.wg.Wait()
+		if a.Snapshotter != nil {
+			if n, err := a.Snapshotter.Flush(); err != nil {
+				slog.Error("종료 전 저장 실패", "err", err)
+			} else {
+				slog.Info("종료 전 저장 완료", "rows", n)
+			}
+		}
+		a.Queue.Close()
+		if a.Store != nil {
+			_ = a.Store.Close()
+		}
+	})
+}

@@ -1,0 +1,340 @@
+// Package httpapi 는 REST API 와 SSE 스트림을 연다. 경로와 JSON 모양은 프론트와 맞춰 둔다.
+package httpapi
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/thepackour/aether-labens/backend/internal/apperr"
+	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/movement"
+	"github.com/thepackour/aether-labens/backend/internal/player"
+	"github.com/thepackour/aether-labens/backend/internal/realtime"
+	"github.com/thepackour/aether-labens/backend/internal/world"
+)
+
+const heartbeatInterval = 15 * time.Second
+
+type Server struct {
+	World          *world.World
+	Crystals       *crystal.Field
+	Players        *player.Repository
+	PlayerSvc      *player.Service
+	Movement       *movement.Service
+	Queue          *world.Queue
+	Broadcaster    *realtime.Broadcaster
+	ViewRadius     int
+	DailyMoves     int
+	AllowedOrigins []string
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /actuator/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "UP"})
+	})
+	mux.HandleFunc("GET /api/world", s.worldInfo)
+	mux.HandleFunc("GET /api/world/chunks/{cx}/{cy}", s.chunk)
+	mux.HandleFunc("POST /api/players", s.createPlayer)
+	mux.HandleFunc("GET /api/players/me", s.authed(s.me))
+	mux.HandleFunc("POST /api/moves/player", s.authed(s.movePlayer))
+	mux.HandleFunc("POST /api/moves/block", s.authed(s.moveBlock))
+	mux.HandleFunc("GET /api/stream", s.stream)
+	return s.cors(recoverer(mux))
+}
+
+type worldInfo struct {
+	ChunkSize       int `json:"chunkSize"`
+	WidthChunks     int `json:"widthChunks"`
+	HeightChunks    int `json:"heightChunks"`
+	ViewRadius      int `json:"viewRadius"`
+	DailyColorMoves int `json:"dailyColorMoves"`
+}
+
+func (s *Server) worldInfo(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, worldInfo{world.ChunkSize, s.World.WidthChunks(), s.World.HeightChunks(),
+		s.ViewRadius, s.DailyMoves})
+}
+
+type chunkResponse struct {
+	CX          int               `json:"cx"`
+	CY          int               `json:"cy"`
+	Cells       string            `json:"cells"`
+	Crystals    []world.Point     `json:"crystals"`
+	Players     []player.Response `json:"players"`
+	LastEventID int64             `json:"lastEventId"`
+}
+
+// chunk 는 큐 안에서 찍은 청크 스냅샷이다. 함께 주는 lastEventId 이후의 이벤트만 적용하면 된다.
+func (s *Server) chunk(w http.ResponseWriter, r *http.Request) {
+	cx, err1 := strconv.Atoi(r.PathValue("cx"))
+	cy, err2 := strconv.Atoi(r.PathValue("cy"))
+	if err1 != nil || err2 != nil {
+		writeError(w, apperr.New(apperr.InvalidInput))
+		return
+	}
+	if !s.World.HasChunk(cx, cy) {
+		writeError(w, apperr.New(apperr.ChunkNotFound))
+		return
+	}
+	var out chunkResponse
+	err := s.Queue.Run(func() error {
+		players := []player.Response{}
+		for _, p := range s.Players.Online() {
+			if pos := p.Position(); pos.ChunkX() == cx && pos.ChunkY() == cy {
+				players = append(players, player.ToResponse(p))
+			}
+		}
+		out = chunkResponse{CX: cx, CY: cy,
+			Cells:       base64.StdEncoding.EncodeToString(s.World.Chunk(cx, cy).Bytes()),
+			Crystals:    s.Crystals.InChunk(cx, cy),
+			Players:     players,
+			LastEventID: s.Broadcaster.LastEventID()}
+		return nil
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	name, ok := player.ValidName(req.Name)
+	if !ok {
+		writeError(w, apperr.New(apperr.InvalidInput))
+		return
+	}
+	out, err := s.PlayerSvc.Create(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request, p *player.Player) {
+	out, err := s.PlayerSvc.Me(p)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) movePlayer(w http.ResponseWriter, r *http.Request, p *player.Player) {
+	var req struct {
+		Direction string `json:"direction"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	d, ok := movement.ParseDirection(req.Direction)
+	if !ok {
+		writeError(w, apperr.New(apperr.InvalidInput))
+		return
+	}
+	out, err := s.Movement.MovePlayer(p, d)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) moveBlock(w http.ResponseWriter, r *http.Request, p *player.Player) {
+	var req struct {
+		X         int    `json:"x"`
+		Y         int    `json:"y"`
+		Direction string `json:"direction"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	d, ok := movement.ParseDirection(req.Direction)
+	if !ok {
+		writeError(w, apperr.New(apperr.InvalidInput))
+		return
+	}
+	out, err := s.Movement.MoveBlock(p, world.Point{X: req.X, Y: req.Y}, d)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// stream 은 서버 → 클라이언트 실시간 스트림(SSE)이다.
+// EventSource 는 헤더를 못 붙이므로 토큰은 쿼리로 받는다. 다시 연결하면 Last-Event-ID 로 이어 받는다.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+	p, err := s.PlayerSvc.Authenticate(r.URL.Query().Get("token"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	resume := r.Header.Get("Last-Event-ID")
+	if resume == "" {
+		resume = r.URL.Query().Get("lastEventId")
+	}
+	var lastEventID *int64
+	if resume != "" {
+		v, err := strconv.ParseInt(strings.TrimSpace(resume), 10, 64)
+		if err != nil {
+			writeError(w, apperr.New(apperr.InvalidInput))
+			return
+		}
+		lastEventID = &v
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	// 접속 처리를 먼저 끝내야, 연결이 곧바로 끊겨도 접속 수가 꼬이지 않는다.
+	if err := s.PlayerSvc.Connect(p); err != nil {
+		writeError(w, err)
+		return
+	}
+	defer s.PlayerSvc.Disconnect(p)
+	sub := s.Broadcaster.Subscribe(p.Position, lastEventID)
+	defer s.Broadcaster.Unsubscribe(sub)
+
+	// 쓰기 제한 시간이 없는 연결이라 서버의 WriteTimeout 을 풀어 둔다.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	heartbeat := time.NewTicker(heartbeatInterval)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-heartbeat.C:
+			if _, err := io.WriteString(w, ":ping\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		case m, ok := <-sub.C():
+			if !ok {
+				return // 너무 밀려서 끊겼다. 브라우저가 다시 붙는다.
+			}
+			if _, err := io.WriteString(w, "id:"+strconv.FormatInt(m.ID, 10)+"\nevent:"+m.Type+"\ndata:"+string(m.Data)+"\n\n"); err != nil {
+				return
+			}
+			// 한꺼번에 쌓인 이벤트는 모아서 내보낸다
+			if len(sub.C()) == 0 {
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+func (s *Server) authed(next func(http.ResponseWriter, *http.Request, *player.Player)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		header := r.Header.Get("Authorization")
+		token, found := strings.CutPrefix(header, "Bearer ")
+		if !found {
+			writeError(w, apperr.New(apperr.Unauthorized))
+			return
+		}
+		p, err := s.PlayerSvc.Authenticate(strings.TrimSpace(token))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		next(w, r, p)
+	}
+}
+
+// cors 는 프론트를 다른 도메인에서 띄울 때만 쓴다(GAME_ALLOWED_ORIGINS).
+func (s *Server) cors(next http.Handler) http.Handler {
+	if len(s.AllowedOrigins) == 0 {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && strings.HasPrefix(r.URL.Path, "/api/") && slices.Contains(s.AllowedOrigins, origin) {
+			h := w.Header()
+			h.Set("Access-Control-Allow-Origin", origin)
+			h.Add("Vary", "Origin")
+			if r.Method == http.MethodOptions {
+				h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+				if req := r.Header.Get("Access-Control-Request-Headers"); req != "" {
+					h.Set("Access-Control-Allow-Headers", req)
+				}
+				h.Set("Access-Control-Max-Age", "1800")
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				slog.Error("요청 처리 중 패닉", "path", r.URL.Path, "panic", v)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+type errorResponse struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	var ae *apperr.Error
+	switch {
+	case errors.As(err, &ae):
+		writeJSON(w, ae.Code.Status, errorResponse{ae.Code.Name, ae.Code.Message})
+	case errors.Is(err, world.ErrBusy):
+		c := apperr.WorldBusy
+		writeJSON(w, c.Status, errorResponse{c.Name, c.Message})
+	default:
+		slog.Error("요청 처리 실패", "err", err)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{"INTERNAL_ERROR", "서버 오류가 났습니다."})
+	}
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		writeError(w, apperr.New(apperr.InvalidInput))
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
