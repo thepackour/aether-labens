@@ -115,9 +115,10 @@ export class GameScene {
 
   destroy() {
     if (this.ready) {
+      this.app.destroy(true, { children: true })
+      // 화면이 쓰던 텍스처라 화면을 먼저 지운 다음에 지운다
       this.stars.destroy()
       this.parallax.destroy()
-      this.app.destroy(true, { children: true })
     }
     this.ready = false
   }

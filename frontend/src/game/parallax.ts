@@ -49,7 +49,7 @@ export function shapeSize(shape: number): { w: number; h: number } {
 }
 
 /** 0 이상 1 미만. 같은 입력이면 늘 같은 값 */
-function hash(x: number, y: number, seed: number): number {
+export function hash(x: number, y: number, seed: number): number {
   let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1) ^ Math.imul(seed, 0x9e3779b1)
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b)
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
