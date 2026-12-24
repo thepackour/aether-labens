@@ -3,6 +3,13 @@ package world
 // ColorCount 는 색상 블록과 색 칸의 색 가짓수다.
 const ColorCount = 6
 
+const (
+	// MaxCrackedDurability 는 새로 놓는 금 간 블록의 최대 내구도다. 1부터 이 값까지 고르게 뽑는다.
+	MaxCrackedDurability = 5
+	// cellsPerCracked 칸마다 금 간 블록을 하나씩 둔다.
+	cellsPerCracked = 70
+)
+
 // Generate 는 시드로 고정 맵을 만든다. 같은 시드면 항상 같은 맵이고,
 // Spring Boot 버전(java.util.Random)과도 같은 맵이 나온다.
 func Generate(seed int64, widthChunks, heightChunks int) *World {
@@ -78,9 +85,9 @@ func Generate(seed int64, widthChunks, heightChunks int) *World {
 	}
 
 	// 금 간 블록
-	for i := 0; i < area/70; i++ {
+	for i := 0; i < area/cellsPerCracked; i++ {
 		p := randomEmpty()
-		w.Set(p, NewCell(Cracked, 1+r.nextInt(5)))
+		w.Set(p, NewCell(Cracked, 1+r.nextInt(MaxCrackedDurability)))
 	}
 
 	// 색상 블록

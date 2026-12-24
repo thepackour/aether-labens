@@ -143,10 +143,19 @@ func crystalsPerCell(cfg config.Config) float64 {
 	return float64(cfg.DailyCrystals) / float64((cfg.WidthChunks*world.ChunkSize-2)*(cfg.HeightChunks*world.ChunkSize-2))
 }
 
-// Start 는 주기 저장, 매일 재화 뿌리기, 구역 이벤트 진행을 시작한다.
+func (a *App) refillCracked() {
+	n, err := a.Movement.RefillCracked()
+	if err != nil {
+		slog.Error("금 간 블록을 채우지 못했습니다", "err", err)
+		return
+	}
+	slog.Info("금 간 블록을 채웠습니다", "count", n)
+}
+
+// Start 는 주기 저장, 매일 금 간 블록 채우기와 재화 뿌리기, 구역 이벤트 진행을 시작한다.
 func (a *App) Start() {
 	a.wg.Add(1)
-	go func() { defer a.wg.Done(); a.CrystalSvc.RunDaily(a.stop) }()
+	go func() { defer a.wg.Done(); a.CrystalSvc.RunDaily(a.stop, a.refillCracked) }()
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.Events.Run(a.stop) }()
 	if a.Snapshotter != nil {

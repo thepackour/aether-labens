@@ -58,3 +58,19 @@ func (w *World) Set(p Point, c Cell) {
 }
 
 func (w *World) TypeAt(p Point) CellType { return w.Get(p).Type() }
+
+// Count 는 맵 전체에 있는 그 종류의 칸 수다.
+func (w *World) Count(t CellType) int {
+	n := 0
+	for _, c := range w.chunks {
+		for _, b := range c.cells {
+			if Cell(b).Type() == t {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// CrackedTarget 은 지금 맵 크기에서 매일 채워 두는 금 간 블록 수다. 처음 맵을 만들 때와 같은 밀도다.
+func (w *World) CrackedTarget() int { return w.Width() * w.Height() / cellsPerCracked }

@@ -106,8 +106,8 @@ func (w *World) fill(region Region, r *rand.Rand, wall func() Cell) {
 			}
 		}
 	}
-	for range area / 70 {
-		place(NewCell(Cracked, 1+r.IntN(5)))
+	for range area / cellsPerCracked {
+		place(NewCell(Cracked, 1+r.IntN(MaxCrackedDurability)))
 	}
 	for range area / 90 { // 색상 블록마다 같은 색 칸을 하나씩 둔다
 		color := r.IntN(ColorCount)

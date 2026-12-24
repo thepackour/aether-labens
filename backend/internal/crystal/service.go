@@ -45,12 +45,14 @@ func (s *Service) Scatter(r world.Region) {
 	}
 }
 
-// RunDaily 는 stop 이 닫힐 때까지 매일 0시에 Respawn 한다.
-func (s *Service) RunDaily(stop <-chan struct{}) {
+// RunDaily 는 stop 이 닫힐 때까지 매일 0시에 before 를 부르고 Respawn 한다.
+// before 에서 바꾼 맵도 Respawn 이 보내는 resync 로 함께 전해진다.
+func (s *Service) RunDaily(stop <-chan struct{}, before func()) {
 	for {
 		timer := time.NewTimer(time.Until(NextMidnight(time.Now(), s.Location)))
 		select {
 		case <-timer.C:
+			before()
 			_ = s.Respawn(true)
 		case <-stop:
 			timer.Stop()
