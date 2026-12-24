@@ -136,7 +136,7 @@ export class GameController {
     this.busy = true
     const before = this.me
     try {
-      const result = await api.useItem(id, target)
+      const result = await api.useItem(id, target, this.scene.aspect)
       for (const c of result.collected) this.store.takeCrystal(c.x, c.y)
       this.setMe(result.me)
       if (id === 'xray') {
@@ -435,7 +435,7 @@ export class GameController {
     try {
       const cell = this.store.getCell(block.x, block.y)
       const before = this.me?.score ?? 0
-      const result = await api.moveBlock(block.x, block.y, direction)
+      const result = await api.moveBlock(block.x, block.y, direction, this.scene.aspect)
       for (const c of result.changedCells) this.applyCell(c)
       this.setMe(result.me)
       if (result.scored) {

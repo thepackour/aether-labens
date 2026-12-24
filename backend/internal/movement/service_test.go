@@ -146,6 +146,32 @@ func TestColorBlockUsesDailyMovesAndStopsBeforeCrystal(t *testing.T) {
 	}
 }
 
+func TestBlockRangeFollowsScreenShape(t *testing.T) {
+	const portrait, landscape = 0.5, 2.0
+	for _, c := range []struct {
+		name   string
+		block  world.Point
+		aspect float64
+		ok     bool
+	}{
+		{"세로 화면의 아래쪽 끝", pt(40, 61), portrait, true},
+		{"세로 화면의 위쪽 끝", pt(40, 19), portrait, true},
+		{"세로 화면의 아래쪽 밖", pt(40, 62), portrait, false},
+		{"세로 화면의 옆쪽 밖", pt(51, 40), portrait, false},
+		{"가로 화면의 오른쪽 끝", pt(61, 40), landscape, true},
+		{"가로 화면의 아래쪽 밖", pt(40, 51), landscape, false},
+		{"비율을 모르는 화면", pt(40, 51), 0, false},
+		{"비율은 2.5배까지만", pt(40, 67), 0.01, false},
+	} {
+		f := newFixture(t)
+		f.w.Set(c.block, world.NewCell(world.Color, 3))
+		_, err := f.svc.MoveBlockOnScreen(f.me, c.block, right, c.aspect)
+		if want := map[bool]string{true: "", false: "BLOCK_OUT_OF_VIEW"}[c.ok]; code(err) != want {
+			t.Errorf("%s: got %v", c.name, err)
+		}
+	}
+}
+
 func TestColorBlockCracksOnlyWhenItMoves(t *testing.T) {
 	f := newFixture(t)
 	f.w.Set(pt(42, 42), world.NewCell(world.Color, 3))

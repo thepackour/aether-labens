@@ -150,8 +150,13 @@ func (s *Service) Restyle(p *player.Player, look player.Look) (player.MyResponse
 }
 
 // Use 는 가진 에너지 하나를 쓴다. 효과를 낼 수 없으면 에너지를 쓰지 않고 오류를 돌려준다.
-// target 은 X선으로 갈 칸이다.
+// target 은 X선으로 갈 칸이고, 정사각형 화면에 보이는 칸이어야 한다.
 func (s *Service) Use(p *player.Player, id string, target *world.Point) (UseResponse, error) {
+	return s.UseOnScreen(p, id, target, 1)
+}
+
+// UseOnScreen 은 가로/세로 비율이 aspect 인 화면에서 에너지를 쓴다.
+func (s *Service) UseOnScreen(p *player.Player, id string, target *world.Point, aspect float64) (UseResponse, error) {
 	var out UseResponse
 	err := s.Queue.Run(func() error {
 		if !p.Online() {
@@ -172,7 +177,7 @@ func (s *Service) Use(p *player.Player, id string, target *world.Point) (UseResp
 		case Ultraviolet:
 			err = s.glowRandomBlock(p)
 		case XRay:
-			out.Collected, err = s.teleport(p, target)
+			out.Collected, err = s.teleport(p, target, aspect)
 		default:
 			err = apperr.New(apperr.InvalidInput)
 		}
@@ -205,7 +210,7 @@ func (s *Service) glowRandomBlock(p *player.Player) error {
 	return nil
 }
 
-func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point, error) {
+func (s *Service) teleport(p *player.Player, target *world.Point, aspect float64) ([]world.Point, error) {
 	if target == nil {
 		return nil, apperr.New(apperr.InvalidInput)
 	}
@@ -214,7 +219,7 @@ func (s *Service) teleport(p *player.Player, target *world.Point) ([]world.Point
 		return nil, apperr.New(apperr.XRayLimit)
 	}
 	to := *target
-	if !p.InView(to, s.ViewRadius) {
+	if !p.OnScreen(to, s.ViewRadius, aspect) {
 		return nil, apperr.New(apperr.TargetOutOfView)
 	}
 	if _, taken := s.Players.OnlineAt(to); taken || s.World.TypeAt(to).Solid() {

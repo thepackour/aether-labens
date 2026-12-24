@@ -8,6 +8,7 @@ import { blockStops } from './slide'
 import { WallTint } from './wallTint'
 import type { PlayerInfo, Point } from '../api/types'
 import { CellType, cellType, cellValue, isSolid } from './cell'
+import { onScreen, viewHalf } from './screenView'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { colorOf, Palette } from './palette'
 
@@ -134,7 +135,10 @@ export class GameScene {
       this.playerLayer, this.flareLayer, this.selection, this.aimArea,
     )
 
-    this.app.renderer.on('resize', () => this.updateScale())
+    this.app.renderer.on('resize', () => {
+      this.updateScale()
+      this.refreshColorRange()
+    })
     this.wallLineLayer.filters = [this.wallTint.filter]
     this.wallLineLayer.filterArea = this.wallFilterArea
     this.updateScale()
@@ -378,13 +382,16 @@ export class GameScene {
     this.bursts.push({ g, start: this.time })
   }
 
-  /** 카메라 범위 밖의 색상 블록은 흐리게: 그 블록은 지금 움직일 수 없다. */
+  /** 화면의 가로/세로 비율 */
+  get aspect(): number {
+    return this.app.screen.width / this.app.screen.height
+  }
+
+  /** 화면 밖의 색상 블록은 흐리게: 그 블록은 지금 움직일 수 없다. */
   private refreshColorRange() {
-    const r = this.viewRadius
     for (const view of this.chunkViews.values()) {
       for (const c of view.colors) {
-        const inRange = Math.abs(c.x - this.myCell.x) <= r && Math.abs(c.y - this.myCell.y) <= r
-        c.root.alpha = inRange ? 1 : 0.3
+        c.root.alpha = onScreen(c, this.myCell, this.viewRadius, this.aspect) ? 1 : 0.3
       }
     }
   }
@@ -445,10 +452,9 @@ export class GameScene {
     if (t - this.thermalDrawnAt < THERMAL_REFRESH_MS) return
     this.thermalDrawnAt = t
     const g = this.thermalLayer.clear()
-    const r = this.viewRadius
     for (const view of this.chunkViews.values()) {
       for (const { x, y } of view.colors) {
-        if (Math.abs(x - this.myCell.x) > r || Math.abs(y - this.myCell.y) > r) continue
+        if (!onScreen({ x, y }, this.myCell, this.viewRadius, this.aspect)) continue
         const cell = this.store.getCell(x, y)
         if (cell === undefined) continue
         const color = colorOf(Palette.blocks, cellValue(cell))
@@ -469,9 +475,11 @@ export class GameScene {
   private drawAim(t: number) {
     this.aimArea.clear()
     if (!this.aiming) return
-    const r = Math.floor(this.viewRadius)
+    const half = viewHalf(this.viewRadius, this.aspect)
+    // 화면 가장자리에서 테두리가 잘리지 않게 조금 안쪽에 그린다
+    const [w, h] = [half.x * TILE - 3, half.y * TILE - 3]
     this.aimArea
-      .rect((this.myCell.x - r) * TILE, (this.myCell.y - r) * TILE, (r * 2 + 1) * TILE, (r * 2 + 1) * TILE)
+      .rect((this.myCell.x + 0.5) * TILE - w, (this.myCell.y + 0.5) * TILE - h, w * 2, h * 2)
       .fill({ color: Palette.xray, alpha: 0.06 })
       .stroke({ width: 2, color: Palette.xray, alpha: 0.55 + 0.35 * Math.sin(t * 0.006) })
   }

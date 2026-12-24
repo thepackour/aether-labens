@@ -44,11 +44,12 @@ func (s *Server) useItem(w http.ResponseWriter, r *http.Request, p *player.Playe
 	var req struct {
 		Item   string       `json:"item"`
 		Target *world.Point `json:"target"`
+		Aspect float64      `json:"aspect"` // 화면의 가로/세로 비율
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	out, err := s.Shop.Use(p, req.Item, req.Target)
+	out, err := s.Shop.UseOnScreen(p, req.Item, req.Target, req.Aspect)
 	if err != nil {
 		writeError(w, err)
 		return

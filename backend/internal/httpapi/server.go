@@ -183,9 +183,10 @@ func (s *Server) movePlayer(w http.ResponseWriter, r *http.Request, p *player.Pl
 
 func (s *Server) moveBlock(w http.ResponseWriter, r *http.Request, p *player.Player) {
 	var req struct {
-		X         int    `json:"x"`
-		Y         int    `json:"y"`
-		Direction string `json:"direction"`
+		X         int     `json:"x"`
+		Y         int     `json:"y"`
+		Direction string  `json:"direction"`
+		Aspect    float64 `json:"aspect"` // 화면의 가로/세로 비율
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -195,7 +196,7 @@ func (s *Server) moveBlock(w http.ResponseWriter, r *http.Request, p *player.Pla
 		writeError(w, apperr.New(apperr.InvalidInput))
 		return
 	}
-	out, err := s.Movement.MoveBlock(p, world.Point{X: req.X, Y: req.Y}, d)
+	out, err := s.Movement.MoveBlockOnScreen(p, world.Point{X: req.X, Y: req.Y}, d, req.Aspect)
 	if err != nil {
 		writeError(w, err)
 		return

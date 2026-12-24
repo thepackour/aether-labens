@@ -1,6 +1,7 @@
 package player
 
 import (
+	"math"
 	"slices"
 	"time"
 
@@ -10,6 +11,8 @@ import (
 const (
 	// zoomPerElectron 은 전자 하나가 늘려 주는 카메라 반경(칸)이다.
 	zoomPerElectron = 0.35
+	// maxAspect 는 화면의 긴 쪽이 짧은 쪽의 몇 배까지 보인다고 인정할지다. 비율은 클라이언트가 보내므로 한계를 둔다.
+	maxAspect = 2.5
 	// XRayPerDay 는 X선 에너지를 하루에 쓸 수 있는 횟수다.
 	XRayPerDay = 2
 	// UltravioletEnergy 는 자외선 에너지의 상품 이름이다. 빛나던 블록을 남이 넣으면 하나 돌려준다.
@@ -93,11 +96,17 @@ func (p *Player) ViewRadius(base int) float64 {
 	return float64(base) + zoomPerElectron*float64(p.items.Electrons)
 }
 
-// InView 는 카메라 안에 보이는 칸인지다.
-func (p *Player) InView(pt world.Point, base int) bool {
-	me, r := p.Position(), p.ViewRadius(base)
-	dx, dy := float64(pt.X-me.X), float64(pt.Y-me.Y)
-	return max(dx, -dx) <= r && max(dy, -dy) <= r
+// OnScreen 은 가로/세로 비율이 aspect 인 화면에 조금이라도 보이는 칸인지다.
+// 카메라 반경은 화면의 짧은 쪽 기준이라, 긴 쪽으로는 비율만큼 더 보인다. 비율을 모르면(0) 정사각형으로 본다.
+// 프론트의 game/screenView.ts 와 같은 계산이다.
+func (p *Player) OnScreen(pt world.Point, base int, aspect float64) bool {
+	if aspect <= 0 {
+		aspect = 1
+	}
+	aspect = min(maxAspect, max(1/maxAspect, aspect))
+	me, half := p.Position(), p.ViewRadius(base)+0.5
+	dx, dy := math.Abs(float64(pt.X-me.X)), math.Abs(float64(pt.Y-me.Y))
+	return dx < half*max(1, aspect)+0.5 && dy < half*max(1, 1/aspect)+0.5
 }
 
 // RefillColorMoves 는 오늘 남은 블록 이동 횟수를 최대치 안에서 n 회 채운다. 이미 가득이면 false 다.
