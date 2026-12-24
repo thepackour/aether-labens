@@ -17,7 +17,7 @@ type Service struct {
 	Location    *time.Location
 	// PerCell 은 한 칸에 뿌리는 양이다. 맵이 넓어져도 밀도가 같다.
 	PerCell float64
-	// Occupied 는 접속 중인 플레이어가 서 있는 칸인지다. player 패키지와 순환하지 않게 함수로 받는다.
+	// Occupied 는 플레이어가 서 있거나 다시 접속할 칸처럼, 재화를 놓지 않을 칸인지다. player 패키지와 순환하지 않게 함수로 받는다.
 	Occupied func(world.Point) bool
 }
 

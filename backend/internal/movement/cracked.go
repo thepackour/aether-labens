@@ -11,15 +11,18 @@ import (
 func (s *Service) RefillCracked() (int, error) {
 	placed := 0
 	err := s.Queue.Run(func() error {
-		// 붙어 있는 금 간 블록은 밀어도 깨지지 않아, 바로 옆에 놓으면 플레이어가 갇힐 수 있다
-		var beside []world.Point
-		for _, p := range s.Players.Online() {
+		// 붙어 있는 금 간 블록은 밀어도 깨지지 않아, 바로 옆에 놓으면 플레이어가 갇힐 수 있다.
+		// 접속하지 않은 플레이어도 그 자리로 돌아오므로 함께 피한다
+		near := map[world.Point]bool{}
+		for _, p := range s.Players.All() {
+			at := p.Position()
+			near[at] = true
 			for _, d := range directions {
-				beside = append(beside, p.Position().Offset(d.DX, d.DY))
+				near[at.Offset(d.DX, d.DY)] = true
 			}
 		}
 		for missing := s.World.CrackedTarget() - s.World.Count(world.Cracked); placed < missing; placed++ {
-			pt, ok := s.randomFree(beside...)
+			pt, ok := s.randomFree(func(pt world.Point) bool { return near[pt] })
 			if !ok {
 				return nil
 			}

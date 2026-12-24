@@ -15,6 +15,9 @@ type Repository struct {
 	byToken   map[string]*Player
 	byGoogle  map[string]*Player
 	occupancy map[world.Point]*Player
+	// away 는 접속하지 않은 플레이어가 돌아올 칸마다 몇 명인지, awayAt 은 그 플레이어가 어느 칸에 세어져 있는지다.
+	away   map[world.Point]int
+	awayAt map[*Player]world.Point
 }
 
 func NewRepository() *Repository {
@@ -23,6 +26,8 @@ func NewRepository() *Repository {
 		byToken:   map[string]*Player{},
 		byGoogle:  map[string]*Player{},
 		occupancy: map[world.Point]*Player{},
+		away:      map[world.Point]int{},
+		awayAt:    map[*Player]world.Point{},
 	}
 }
 
@@ -37,6 +42,29 @@ func (r *Repository) Save(p *Player) {
 	if p.GoogleSub != "" {
 		r.byGoogle[p.GoogleSub] = p
 	}
+	r.indexAway(p)
+}
+
+// indexAway 는 잠금을 잡은 채로 부른다.
+func (r *Repository) indexAway(p *Player) {
+	if old, ok := r.awayAt[p]; ok {
+		delete(r.awayAt, p)
+		if r.away[old]--; r.away[old] == 0 {
+			delete(r.away, old)
+		}
+	}
+	if !p.Online() {
+		pos := p.Position()
+		r.awayAt[p] = pos
+		r.away[pos]++
+	}
+}
+
+// AwayAt 은 접속하지 않은 플레이어가 돌아올 칸인지다. 새 블록이나 재화는 되도록 여기에 놓지 않는다.
+func (r *Repository) AwayAt(pt world.Point) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.away[pt] > 0
 }
 
 func (r *Repository) ByGoogleSub(sub string) (*Player, bool) {
@@ -142,4 +170,5 @@ func (r *Repository) Reindex(p *Player, previous *world.Point) {
 	} else if r.occupancy[pos] == p {
 		delete(r.occupancy, pos)
 	}
+	r.indexAway(p)
 }

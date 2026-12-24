@@ -111,7 +111,10 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Broadcaster: a.Broadcaster}
 	a.CrystalSvc = &crystal.Service{Field: a.Crystals, World: a.World, Queue: a.Queue, Broadcaster: a.Broadcaster,
 		Location: cfg.Location, PerCell: crystalsPerCell(cfg),
-		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok || a.Events.Reserved(p) }}
+		Occupied: func(p world.Point) bool {
+			_, ok := a.Players.OnlineAt(p)
+			return ok || a.Players.AwayAt(p) || a.Events.Reserved(p)
+		}}
 	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Events: a.Events, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
 
