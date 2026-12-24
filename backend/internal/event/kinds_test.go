@@ -13,6 +13,10 @@ import (
 // open 은 only 종류의 이벤트를 (40,40)에서 열고, 모집이 끝난 때까지 보낸다. 구역은 (32,32)~(48,48)이다.
 func open(t *testing.T, s *Service, only string) {
 	t.Helper()
+	// 처음 참여해서 받는 업적 보상이 이벤트 보상에 섞이지 않게 이미 달성한 것으로 둔다
+	for _, p := range s.Players.All() {
+		p.RestoreAchievements(player.Achievements{Unlocked: map[string]time.Time{player.Interference: {}}})
+	}
 	s.Only = only
 	if err := s.Open(pt(40, 40), nil); err != nil {
 		t.Fatal(err)
