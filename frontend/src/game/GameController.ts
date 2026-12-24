@@ -15,7 +15,7 @@ import type {
 } from '../api/types'
 import { atomOf } from './atom'
 import { CellType, cellType, cellValue } from './cell'
-import { ChunkStore, chunkKey, pointKey } from './ChunkStore'
+import { ChunkStore, chunkKey, peopleAround, pointKey } from './ChunkStore'
 import { GameScene } from './GameScene'
 import { bindInput } from './input'
 import type { EnergyId } from '../shop/items'
@@ -537,7 +537,7 @@ export class GameController {
       ...this.hud,
       ...patch,
       me: patch.me ?? this.me ?? this.hud.me,
-      nearbyPlayers: this.store ? Math.max(0, this.store.players.size - 1) : 0,
+      nearbyPlayers: this.store ? peopleAround(this.store.players.values(), this.me?.id) : 0,
     }
     this.onHud(this.hud)
   }

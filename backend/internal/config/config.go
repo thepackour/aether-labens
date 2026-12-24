@@ -19,6 +19,7 @@ type Config struct {
 	ViewRadius       int
 	DailyColorMoves  int
 	DailyCrystals    int
+	Bots             int    // 맵을 돌아다니는 AI 플레이어의 최대 수. 0 이면 끈다
 	EventKind        string // 비어 있지 않으면 이 종류의 구역 이벤트만 열린다(로컬 확인용)
 	Location         *time.Location
 	AllowedOrigins   []string
@@ -49,6 +50,7 @@ func Load() Config {
 		ViewRadius:       10,
 		DailyColorMoves:  envInt("GAME_DAILY_COLOR_MOVES", 10),
 		DailyCrystals:    envInt("GAME_DAILY_CRYSTALS", 150),
+		Bots:             envCount("GAME_BOTS", 3),
 		EventKind:        strings.TrimSpace(os.Getenv("GAME_EVENT_KIND")),
 		Location:         loc,
 		AllowedOrigins:   splitList(os.Getenv("GAME_ALLOWED_ORIGINS")),
@@ -73,6 +75,15 @@ func env(key, def string) string {
 func envInt(key string, def int) int {
 	v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
 	if err != nil || v <= 0 {
+		return def
+	}
+	return v
+}
+
+// envCount 는 0 도 받는다. 0 으로 끌 수 있는 설정에 쓴다.
+func envCount(key string, def int) int {
+	v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
+	if err != nil || v < 0 {
 		return def
 	}
 	return v

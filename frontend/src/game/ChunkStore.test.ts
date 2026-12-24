@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ChunkStore } from './ChunkStore'
+import { ChunkStore, peopleAround } from './ChunkStore'
+import { DEFAULT_LOOK } from './look'
 import { CellType, cellType, cellValue, makeCell } from './cell'
 
 function chunkData(cx: number, cy: number, fill: (i: number) => number, lastEventId = 0) {
@@ -49,5 +50,10 @@ describe('ChunkStore', () => {
 
     expect(store.hasCrystal(10, 10)).toBe(false)
     expect(store.hasCrystal(3, 4)).toBe(true)
+  })
+
+  it('주변 사람 수에서 나와 AI 는 뺀다', () => {
+    const player = (id: string, bot = false) => ({ id, bot, name: id, colorIndex: 0, score: 0, element: 1, electrons: 0, look: DEFAULT_LOOK, x: 0, y: 0 })
+    expect(peopleAround([player('me'), player('other'), player('ai', true)], 'me')).toBe(1)
   })
 })

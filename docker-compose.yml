@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     environment:
       GAME_WORLD_SEED: ${GAME_WORLD_SEED:-20261216}
+      # 맵을 돌아다니는 AI 플레이어의 최대 수. 0 이면 끈다.
+      GAME_BOTS: ${GAME_BOTS:-3}
       GAME_ALLOWED_ORIGINS: ${GAME_ALLOWED_ORIGINS:-}
       # 서버에서는 CD 가 OCI MySQL HeatWave 접속 정보를 넣는다(jdbc:mysql://host:3306/db 형식 그대로).
       # 비워 두면 메모리에만 저장한다(로컬용, 컨테이너를 다시 켜면 사라짐).

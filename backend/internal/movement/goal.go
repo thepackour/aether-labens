@@ -32,8 +32,10 @@ func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]
 			other.AddEnergy(player.UltravioletEnergy, 1)
 		}
 	}
-	p.AddScore(points)
-	p.RecordGoal(time.Now())
+	if !p.Bot {
+		p.AddScore(points)
+		p.RecordGoal(time.Now())
+	}
 
 	s.World.Set(from, world.EmptyCell)
 	s.World.Set(goal, world.EmptyCell)

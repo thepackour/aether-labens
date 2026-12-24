@@ -111,6 +111,12 @@ func (r *Repository) All() []*Player {
 	return out
 }
 
+// People 은 접속 중인 사람이다. AI 플레이어는 뺀다.
+func (r *Repository) People() []*Player {
+	return slices.DeleteFunc(r.Online(), func(p *Player) bool { return p.Bot })
+}
+
+// Online 은 맵에 있는 모든 플레이어다. AI 플레이어도 들어 있다.
 func (r *Repository) Online() []*Player {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
