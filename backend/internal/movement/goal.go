@@ -41,7 +41,7 @@ func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]
 	s.World.Set(goal, world.EmptyCell)
 	cells := []world.Point{from, goal}
 	for _, t := range []world.CellType{world.Color, world.Goal} {
-		if pt, ok := s.randomFree(from, goal); ok {
+		if pt, ok := s.randomFree(func(pt world.Point) bool { return pt == from || pt == goal }); ok {
 			s.World.Set(pt, world.NewCell(t, color))
 			cells = append(cells, pt)
 		}
@@ -76,7 +76,7 @@ func (s *Service) EnsureGoals() error {
 			}
 		}
 		for want := s.World.Width() * s.World.Height() / cellsPerGoal; total < want; total++ {
-			pt, ok := s.randomFree()
+			pt, ok := s.randomFree(func(world.Point) bool { return false })
 			if !ok {
 				return nil
 			}
@@ -93,30 +93,31 @@ func (s *Service) EnsureGoals() error {
 	})
 }
 
-// randomFree 는 재화도 플레이어도 없는 빈칸 하나를 고른다. except 는 고르지 않는다.
-func (s *Service) randomFree(except ...world.Point) (world.Point, bool) {
+// randomFree 는 재화도 플레이어도 없는 빈칸 하나를 고른다. avoid 인 칸은 고르지 않는다.
+// 접속하지 않은 플레이어가 돌아올 칸도 피하지만, 남은 빈칸이 그런 칸뿐이면 고른다.
+func (s *Service) randomFree(avoid func(world.Point) bool) (world.Point, bool) {
 	b := s.board()
 	w, h := s.World.Width(), s.World.Height()
 	start := rand.IntN(w * h)
 	free := func(pt world.Point) bool {
-		for _, e := range except {
-			if pt == e {
-				return false
-			}
-		}
-		return s.World.TypeAt(pt) == world.Empty && !b.Occupied(pt) && !b.HasCrystal(pt)
+		return s.World.TypeAt(pt) == world.Empty && !b.Occupied(pt) && !b.HasCrystal(pt) && !avoid(pt)
 	}
 	for range 1000 {
-		if pt := (world.Point{X: rand.IntN(w), Y: rand.IntN(h)}); free(pt) {
+		if pt := (world.Point{X: rand.IntN(w), Y: rand.IntN(h)}); free(pt) && !s.Players.AwayAt(pt) {
 			return pt, true
 		}
 	}
 	// 맵이 거의 꽉 찼으면 처음부터 훑는다
+	var last world.Point
+	found := false
 	for i := range w * h {
 		n := (start + i) % (w * h)
 		if pt := (world.Point{X: n % w, Y: n / w}); free(pt) {
-			return pt, true
+			if !s.Players.AwayAt(pt) {
+				return pt, true
+			}
+			last, found = pt, true
 		}
 	}
-	return world.Point{}, false
+	return last, found
 }

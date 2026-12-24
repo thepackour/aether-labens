@@ -17,7 +17,7 @@ type Service struct {
 	Location    *time.Location
 	// PerCell 은 한 칸에 뿌리는 양이다. 맵이 넓어져도 밀도가 같다.
 	PerCell float64
-	// Occupied 는 접속 중인 플레이어가 서 있는 칸인지다. player 패키지와 순환하지 않게 함수로 받는다.
+	// Occupied 는 플레이어가 서 있거나 다시 접속할 칸처럼, 재화를 놓지 않을 칸인지다. player 패키지와 순환하지 않게 함수로 받는다.
 	Occupied func(world.Point) bool
 }
 
@@ -45,12 +45,14 @@ func (s *Service) Scatter(r world.Region) {
 	}
 }
 
-// RunDaily 는 stop 이 닫힐 때까지 매일 0시에 Respawn 한다.
-func (s *Service) RunDaily(stop <-chan struct{}) {
+// RunDaily 는 stop 이 닫힐 때까지 매일 0시에 before 를 부르고 Respawn 한다.
+// before 에서 바꾼 맵도 Respawn 이 보내는 resync 로 함께 전해진다.
+func (s *Service) RunDaily(stop <-chan struct{}, before func()) {
 	for {
 		timer := time.NewTimer(time.Until(NextMidnight(time.Now(), s.Location)))
 		select {
 		case <-timer.C:
+			before()
 			_ = s.Respawn(true)
 		case <-stop:
 			timer.Stop()

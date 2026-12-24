@@ -194,7 +194,7 @@ func (s *Service) SeeAchievements(p *Player, ids []string) error {
 	})
 }
 
-// Connect 는 스트림이 열릴 때 부른다. 처음 접속이면 서 있던 칸이 막혔을 수 있어 빈칸으로 옮긴다.
+// Connect 는 스트림이 열릴 때 부른다. 처음 접속이면 서 있던 칸이 막혔을 수 있어 가장 가까운 빈칸으로 옮긴다.
 func (s *Service) Connect(p *Player) error {
 	return s.Queue.Run(func() error {
 		if !p.Connect() {
@@ -202,7 +202,7 @@ func (s *Service) Connect(p *Player) error {
 		}
 		previous := p.Position()
 		if !s.canStand(previous) {
-			p.MoveTo(s.randomSpawn())
+			p.MoveTo(s.nearestSpawn(previous))
 		}
 		s.joined(p, previous)
 		return nil
@@ -304,6 +304,33 @@ func (s *Service) isFree(pt world.Point) bool {
 }
 
 var errNoSpawn = errors.New("no free cell to spawn")
+
+// nearestSpawn 은 pt 에서 가장 가까운 빈칸이다. 사방이 막혀 나올 수 없는 칸은 고르지 않는다.
+func (s *Service) nearestSpawn(pt world.Point) world.Point {
+	best, bestDist := world.Point{}, -1
+	for y := range s.World.Height() {
+		for x := range s.World.Width() {
+			c := world.Point{X: x, Y: y}
+			dist := (x-pt.X)*(x-pt.X) + (y-pt.Y)*(y-pt.Y)
+			if (bestDist < 0 || dist < bestDist) && s.isFree(c) && s.hasExit(c) {
+				best, bestDist = c, dist
+			}
+		}
+	}
+	if bestDist < 0 {
+		return s.randomSpawn()
+	}
+	return best
+}
+
+func (s *Service) hasExit(pt world.Point) bool {
+	for _, d := range []world.Point{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}} {
+		if !s.World.TypeAt(pt.Offset(d.X, d.Y)).Solid() {
+			return true
+		}
+	}
+	return false
+}
 
 // FreeCell 은 ok 를 만족하는 빈칸 하나를 무작위로 고른다. 찾지 못하면 false 다. 큐 안에서 부른다.
 func (s *Service) FreeCell(ok func(world.Point) bool) (world.Point, bool) {

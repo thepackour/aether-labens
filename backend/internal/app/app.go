@@ -113,7 +113,10 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Broadcaster: a.Broadcaster}
 	a.CrystalSvc = &crystal.Service{Field: a.Crystals, World: a.World, Queue: a.Queue, Broadcaster: a.Broadcaster,
 		Location: cfg.Location, PerCell: crystalsPerCell(cfg),
-		Occupied: func(p world.Point) bool { _, ok := a.Players.OnlineAt(p); return ok || a.Events.Reserved(p) }}
+		Occupied: func(p world.Point) bool {
+			_, ok := a.Players.OnlineAt(p)
+			return ok || a.Players.AwayAt(p) || a.Events.Reserved(p)
+		}}
 	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Events: a.Events, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
 
@@ -147,10 +150,19 @@ func crystalsPerCell(cfg config.Config) float64 {
 	return float64(cfg.DailyCrystals) / float64((cfg.WidthChunks*world.ChunkSize-2)*(cfg.HeightChunks*world.ChunkSize-2))
 }
 
-// Start 는 주기 저장, 매일 재화 뿌리기, 구역 이벤트 진행, AI 플레이어를 시작한다.
+func (a *App) refillCracked() {
+	n, err := a.Movement.RefillCracked()
+	if err != nil {
+		slog.Error("금 간 블록을 채우지 못했습니다", "err", err)
+		return
+	}
+	slog.Info("금 간 블록을 채웠습니다", "count", n)
+}
+
+// Start 는 주기 저장, 매일 금 간 블록 채우기와 재화 뿌리기, 구역 이벤트 진행, AI 플레이어를 시작한다.
 func (a *App) Start() {
 	a.wg.Add(1)
-	go func() { defer a.wg.Done(); a.CrystalSvc.RunDaily(a.stop) }()
+	go func() { defer a.wg.Done(); a.CrystalSvc.RunDaily(a.stop, a.refillCracked) }()
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.Events.Run(a.stop) }()
 	if a.Config.Bots > 0 {

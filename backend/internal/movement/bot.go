@@ -22,7 +22,7 @@ func (s *Service) PreviewGoal(block world.Point, d Direction) (world.Point, bool
 }
 
 // MoveBot 은 AI 플레이어를 미끄러뜨리고 멈춘 칸과 주운 재화 수를 돌려준다. 재화는 maxCrystals 개까지만 줍고 나머지는 지나친다.
-// 사람과 달리 금 간 블록은 깎지 않는다. 다시 생기지 않아서, 계속 돌아다니는 AI 가 모두 없애 버리기 때문이다.
+// 사람과 달리 금 간 블록은 깎지 않는다. 하루에 한 번만 다시 생겨서, 계속 돌아다니는 AI 가 모두 없애 버리기 때문이다.
 func (s *Service) MoveBot(p *player.Player, d Direction, maxCrystals int) (to world.Point, crystals int) {
 	from := p.Position()
 	r := Slide(board{s, p, d}, from, d)
