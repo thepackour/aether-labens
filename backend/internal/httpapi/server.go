@@ -69,6 +69,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/achievements", s.authed(s.achievements))
 	mux.HandleFunc("POST /api/achievements/seen", s.authed(s.seeAchievements))
 	mux.HandleFunc("GET /api/stream", s.stream)
+	mux.HandleFunc("GET /api/featured", s.featured)
+	mux.HandleFunc("GET /api/stream/watch", s.watch)
 	return s.cors(recoverer(mux))
 }
 
@@ -244,22 +246,8 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	resume := r.Header.Get("Last-Event-ID")
-	if resume == "" {
-		resume = r.URL.Query().Get("lastEventId")
-	}
-	var lastEventID *int64
-	if resume != "" {
-		v, err := strconv.ParseInt(strings.TrimSpace(resume), 10, 64)
-		if err != nil {
-			writeError(w, apperr.New(apperr.InvalidInput))
-			return
-		}
-		lastEventID = &v
-	}
-	flusher, ok := w.(http.Flusher)
+	lastEventID, ok := resumeFrom(w, r)
 	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
 	// 접속 처리를 먼저 끝내야, 연결이 곧바로 끊겨도 접속 수가 꼬이지 않는다.
@@ -268,7 +256,70 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.PlayerSvc.Disconnect(p)
-	sub := s.Broadcaster.Subscribe(p.Position, lastEventID)
+	s.serveEvents(w, r, p.Position, lastEventID)
+}
+
+// featured 는 시작 화면 배경의 카메라가 근처를 돌 플레이어다. 접속한 사람이 없으면 player 가 null 이다.
+func (s *Server) featured(w http.ResponseWriter, r *http.Request) {
+	p, err := s.PlayerSvc.Featured()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]*player.Response{"player": p})
+}
+
+// watch 는 로그인하지 않고 청크 (cx, cy) 주변을 구경하는 스트림이다. 맵에 나타나지 않고 아무것도 바꾸지 못한다.
+func (s *Server) watch(w http.ResponseWriter, r *http.Request) {
+	cx, err1 := strconv.Atoi(r.URL.Query().Get("cx"))
+	cy, err2 := strconv.Atoi(r.URL.Query().Get("cy"))
+	if err1 != nil || err2 != nil {
+		writeError(w, apperr.New(apperr.InvalidInput))
+		return
+	}
+	lastEventID, ok := resumeFrom(w, r)
+	if !ok {
+		return
+	}
+	err := s.Queue.Run(func() error {
+		if !s.World.HasChunk(cx, cy) {
+			return apperr.New(apperr.ChunkNotFound)
+		}
+		return nil
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	at := world.Point{X: cx * world.ChunkSize, Y: cy * world.ChunkSize}
+	s.serveEvents(w, r, func() world.Point { return at }, lastEventID)
+}
+
+// resumeFrom 은 다시 연결한 브라우저가 마지막으로 받은 이벤트 ID 다. 처음 연결이면 nil 이다.
+func resumeFrom(w http.ResponseWriter, r *http.Request) (*int64, bool) {
+	resume := r.Header.Get("Last-Event-ID")
+	if resume == "" {
+		resume = r.URL.Query().Get("lastEventId")
+	}
+	if resume == "" {
+		return nil, true
+	}
+	v, err := strconv.ParseInt(strings.TrimSpace(resume), 10, 64)
+	if err != nil {
+		writeError(w, apperr.New(apperr.InvalidInput))
+		return nil, false
+	}
+	return &v, true
+}
+
+// serveEvents 는 연결이 끊길 때까지 around 주변의 이벤트를 흘려보낸다.
+func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request, around func() world.Point, lastEventID *int64) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	sub := s.Broadcaster.Subscribe(around, lastEventID)
 	defer s.Broadcaster.Unsubscribe(sub)
 
 	// 쓰기 제한 시간이 없는 연결이라 서버의 WriteTimeout 을 풀어 둔다.

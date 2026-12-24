@@ -30,6 +30,7 @@ type Player struct {
 	goalTimes      []time.Time // 최근에 색 칸에 넣은 때
 	element        int         // 원자 번호. 0 이면 수소다
 	connections    int
+	movedAt        time.Time // 마지막으로 자리를 옮긴 때. 저장하지 않는다
 	dirty          bool
 
 	// GoogleSub 는 연결한 구글 계정의 고유 번호다. 비어 있으면 게스트다.
@@ -62,6 +63,7 @@ func (p *Player) Position() world.Point { return *p.position.Load() }
 func (p *Player) MoveTo(pos world.Point) {
 	if pos != p.Position() {
 		p.position.Store(&pos)
+		p.movedAt = time.Now()
 		p.dirty = true
 	}
 }

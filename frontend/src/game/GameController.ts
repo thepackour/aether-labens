@@ -7,8 +7,6 @@ import type {
   Direction,
   MyPlayer,
   PlayerInfo,
-  PlayerMovedEvent,
-  PlayerTeleportedEvent,
   Point,
   WorldExpandedEvent,
   WorldInfo,
@@ -21,6 +19,7 @@ import { ChunkStore, chunkKey, pointKey } from './ChunkStore'
 import { GameScene } from './GameScene'
 import { bindInput } from './input'
 import type { EnergyId } from '../shop/items'
+import { applyWorldEvent } from './worldEvents'
 import { toZoneEvent, withCount, type ZoneEvent } from './zoneEvent'
 
 /** 끝난 이벤트의 결과를 보여 주는 시간 */
@@ -104,7 +103,7 @@ export class GameController {
     })
 
     this.stream = new GameStream(
-      this.token,
+      `/api/stream?token=${encodeURIComponent(this.token)}`,
       (type, id, data) => this.onEvent(type, id, data),
       (status) => this.onStreamStatus(status),
     )
@@ -325,74 +324,36 @@ export class GameController {
         return
       case 'player-joined': {
         const p = data as PlayerInfo
-        this.store.players.set(p.id, p)
         if (this.me && p.id === this.me.id) {
           this.me = { ...this.me, x: p.x, y: p.y }
         }
-        this.scene.syncPlayers()
+        applyWorldEvent(this.store, this.scene, type, id, data)
         break
       }
-      case 'player-updated': {
-        const p = data as PlayerInfo
-        if (p.id === this.me?.id) return // 내 상태는 응답으로 이미 반영했다
-        this.store.players.set(p.id, p)
-        this.scene.syncPlayers()
+      // 내가 한 일은 응답으로 이미 반영했다
+      case 'player-updated':
+      case 'player-teleported':
+      case 'player-moved':
+      case 'player-left':
+        if ((data as { id: string }).id === this.me?.id) return
+        applyWorldEvent(this.store, this.scene, type, id, data)
         break
-      }
-      case 'player-teleported': {
-        const { from, collected, ...p } = data as PlayerTeleportedEvent
-        if (p.id === this.me?.id) return
-        for (const c of collected) this.store.takeCrystal(c.x, c.y)
-        this.scene.syncCrystals()
-        this.store.players.set(p.id, p)
-        this.scene.teleport(p.id, from, p)
+      case 'cell-changed':
+        applyWorldEvent(this.store, this.scene, type, id, data)
+        this.dropLostSelection()
         break
-      }
-      case 'player-left': {
-        const { id: playerId } = data as { id: string }
-        if (playerId !== this.me?.id) this.store.players.delete(playerId)
-        this.scene.syncPlayers()
-        break
-      }
-      case 'player-moved': {
-        const e = data as PlayerMovedEvent
-        if (e.id === this.me?.id) return // 내 이동은 응답으로 이미 그렸다
-        for (const c of e.collected) this.store.takeCrystal(c.x, c.y)
-        this.scene.syncCrystals()
-        const info: PlayerInfo = { id: e.id, name: e.name, colorIndex: e.colorIndex, score: e.score, element: e.element, electrons: e.electrons, look: e.look, x: e.from.x, y: e.from.y }
-        if (!this.store.players.has(e.id)) {
-          this.store.players.set(e.id, info)
-          this.scene.syncPlayers()
-        }
-        this.store.players.set(e.id, { ...info, x: e.to.x, y: e.to.y })
-        this.scene.animateMove(e.id, e.from, e.to)
-        break
-      }
-      case 'cell-changed': {
-        const c = data as CellChange
-        if (this.store.isStale(c, id)) return
-        this.applyCell(c)
-        break
-      }
       case 'block-moved': {
         const e = data as BlockMovedEvent
-        if (!this.store.isStale(e.from, id)) this.applyCell({ ...e.from, cell: 0 })
-        if (!this.store.isStale(e.to, id)) this.applyCell({ ...e.to, cell: e.cell })
+        applyWorldEvent(this.store, this.scene, type, id, data)
+        this.dropLostSelection()
         if (e.by !== this.me?.id && this.isGlowing(e.from)) void this.refreshItems()
         break
       }
-      case 'block-scored': {
-        const e = data as BlockScoredEvent
-        if (e.by === this.me?.id) return // 내 점수는 응답으로 이미 반영했다
-        this.scene.playGoal(e.at, e.color)
+      case 'block-scored':
+        if ((data as BlockScoredEvent).by === this.me?.id) return
+        applyWorldEvent(this.store, this.scene, type, id, data)
         if (this.me?.glowing.length) void this.refreshItems()
-        const player = this.store.players.get(e.by)
-        if (player) {
-          this.store.players.set(e.by, { ...player, score: e.score })
-          this.scene.syncPlayers()
-        }
         break
-      }
       case 'zone-event':
         if (id > this.zoneEventId) this.applyZone(data as ZoneEventState, id)
         break
@@ -444,9 +405,14 @@ export class GameController {
 
   private applyCell(c: CellChange) {
     if (this.store.setCell(c.x, c.y, c.cell)) this.scene.cellChanged(c.x, c.y)
-    if (this.selected && this.selected.x === c.x && this.selected.y === c.y && cellType(c.cell) !== CellType.COLOR) {
-      this.select(null)
-    }
+    this.dropLostSelection()
+  }
+
+  /** 고른 블록이 옮겨지거나 사라졌으면 선택을 푼다. */
+  private dropLostSelection() {
+    if (!this.selected) return
+    const cell = this.store.getCell(this.selected.x, this.selected.y)
+    if (cell !== undefined && cellType(cell) !== CellType.COLOR) this.select(null)
   }
 
   private onStreamStatus(status: 'open' | 'reconnecting' | 'closed') {

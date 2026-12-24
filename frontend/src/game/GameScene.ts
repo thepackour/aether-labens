@@ -118,6 +118,10 @@ export class GameScene {
   private myId: string | null = null
   private myCell: Point = { x: 0, y: 0 }
   private ready = false
+  /** 구경할 때의 카메라. 게임 중에는 null 이고 내 캐릭터에 고정된다. */
+  private camera: ((deltaMS: number) => Point) | null = null
+  /** 구경할 때 카메라가 비추는 칸이 놓일 화면 위치(0~1) */
+  private focus: Point = { x: 0.5, y: 0.5 }
 
   constructor(private readonly store: ChunkStore) {}
 
@@ -175,6 +179,15 @@ export class GameScene {
   zoomTo(radius: number) {
     if ((this.zoom?.to ?? this.viewRadius) === radius) return
     this.zoom = { from: this.viewRadius, to: radius, start: this.time }
+  }
+
+  /** 내 캐릭터 없이 구경한다. camera 는 매 프레임 비출 칸을 돌려준다. */
+  spectate(camera: (deltaMS: number) => Point) {
+    this.camera = camera
+  }
+
+  setFocus(focus: Point) {
+    this.focus = focus
   }
 
   setMe(id: string) {
@@ -397,7 +410,7 @@ export class GameScene {
   private refreshColorRange() {
     for (const view of this.chunkViews.values()) {
       for (const c of view.colors) {
-        c.root.alpha = onScreen(c, this.myCell, this.viewRadius, this.aspect) ? 1 : 0.3
+        c.root.alpha = this.camera || onScreen(c, this.myCell, this.viewRadius, this.aspect) ? 1 : 0.3
       }
     }
   }
@@ -683,12 +696,11 @@ export class GameScene {
       return true
     })
 
-    // 카메라는 내 캐릭터에 고정
-    const me = this.myId ? this.playerViews.get(this.myId) : undefined
-    if (me) {
+    const center = this.cameraCenter(deltaMS)
+    if (center) {
       const { width, height } = this.app.screen
-      const camX = (me.x + 0.5) * TILE
-      const camY = (me.y + 0.5) * TILE
+      const camX = (center.x + 0.5) * TILE
+      const camY = (center.y + 0.5) * TILE
       this.world.position.set(width / 2 - camX * this.scale, height / 2 - camY * this.scale)
       this.stars.update(camX, camY, this.scale, width, height)
       this.parallax.update(camX, camY, this.scale, width, height)
@@ -740,6 +752,17 @@ export class GameScene {
       this.selection
         .rect(this.selected.x * TILE - 1, this.selected.y * TILE - 1, TILE + 2, TILE + 2)
         .stroke({ width: 2.5, color: 0xffffff, alpha: 0.5 + 0.5 * pulse })
+    }
+  }
+
+  /** 화면 가운데에 놓을 칸. 게임 중에는 내 캐릭터에 고정된다. */
+  private cameraCenter(deltaMS: number): Point | undefined {
+    if (!this.camera) return this.myId ? this.playerViews.get(this.myId) : undefined
+    const at = this.camera(deltaMS)
+    const { width, height } = this.app.screen
+    return {
+      x: at.x + ((0.5 - this.focus.x) * width) / this.scale / TILE,
+      y: at.y + ((0.5 - this.focus.y) * height) / this.scale / TILE,
     }
   }
 

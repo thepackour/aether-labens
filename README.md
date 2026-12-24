@@ -246,6 +246,9 @@ bit:  7 6 5 4 | 3 2 1 0
 
 브라우저에는 `EventSource`가 기본으로 있어서, 웹게임에서는 SSE를 별도 라이브러리 없이 쓸 수 있습니다.
 
+**시작 화면 배경**에는 지금 맵에서 벌어지는 일이 실시간으로 나옵니다. 카메라는 누구도 따라가지 않고 맵을 천천히 떠돌되, 접속한 사람이 있으면 가장 최근에 움직인 플레이어 근처를 돕니다.
+구경은 읽기 전용이라 맵에 나타나지 않고 접속자로도 세지 않습니다(`frontend/src/game/Spectator.ts`).
+
 ## 기술 스택
 
 **웹 게임으로 먼저 개발**하고, 여유가 되면 나중에 웹 코드를 **Capacitor**로 감싸 앱으로 출시합니다.
@@ -321,6 +324,8 @@ backend/
 | POST | `/api/items/use` | `{ "item", "target"? }` 에너지 쓰기. `target` 은 X선으로 갈 칸 |
 | GET | `/api/achievements` | 달성한 업적과 달성한 때, 지금까지 주운 결정 수 |
 | POST | `/api/achievements/seen` | `{ "ids" }` 화면에 알린 업적 기록. 아직 알리지 않은 업적은 내 정보의 `newAchievements` 로 준다 |
+| GET | `/api/featured` | 시작 화면 배경의 카메라가 근처를 돌 플레이어(접속 중인 사람 가운데 가장 최근에 움직인 사람, 없으면 `null`) |
+| GET | `/api/stream/watch?cx=&cy=` | 로그인 없이 그 청크 주변을 구경하는 SSE. 이벤트는 `/api/stream` 과 같고, 구경꾼은 맵에 나타나지 않음 |
 | GET | `/api/stream?token=` | SSE. `player-joined`, `player-left`, `player-moved`, `player-updated`, `player-teleported`, `cell-changed`, `block-moved`, `block-scored`, `zone-event`, `zone-collected`, `world-expanded`, `resync` |
 
 칸 종류 번호(상위 4비트)는 빈칸 0, 벽 1, 금 간 블록 2, 색상 블록 3, 색 칸 4 로 정했습니다. 재화는 칸 데이터와 따로 둡니다.
