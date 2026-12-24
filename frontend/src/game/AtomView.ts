@@ -35,6 +35,7 @@ export class AtomView {
   private glow = new Graphics()
   private wave = new Graphics()
   private nucleons: Nucleon[] = []
+  private nucleonRadius = 0
   private atomicNumber = 0
   private upgradeStart: number | null = null
   /** 양성자와 빛의 색 */
@@ -132,6 +133,18 @@ export class AtomView {
     }
   }
 
+  /** 지금 모습을 엑스레이 사진처럼 옅은 속과 밝은 윤곽으로만 그린 것. */
+  xray(): Graphics {
+    const g = new Graphics()
+    for (const { view } of [...this.nucleons].sort((a, b) => a.view.zIndex - b.view.zIndex)) {
+      g.circle(view.x, view.y, this.nucleonRadius)
+        .fill({ color: 0xbcd4ff, alpha: 0.2 })
+        .stroke({ width: 1, color: 0xe6f0ff, alpha: 0.9, alignment: 1 })
+    }
+    for (const { view } of this.electrons) g.circle(view.x, view.y, 1.7).fill({ color: 0xe6f0ff, alpha: 0.9 })
+    return g
+  }
+
   /** 원소가 올라가면 now 부터 업그레이드 연출을 한다. */
   setElement(element: number, now: number) {
     const before = this.atomicNumber
@@ -170,6 +183,7 @@ export class AtomView {
     const size = number === 1 ? 7.5 : 11.5 + (4 * (number - 2)) / (MAX_ATOMIC_NUMBER - 2)
     const { positions, extent } = packNucleons(total)
     const r = size / extent
+    this.nucleonRadius = r
 
     this.nucleons = positions.map((p, i) => {
       // 양성자와 중성자를 고르게 섞는다
