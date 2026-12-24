@@ -37,6 +37,8 @@ export interface PlayerInfo {
   /** 상점에서 산 전자 수 */
   electrons: number
   look: Look
+  /** 서버가 움직이는 AI 플레이어 */
+  bot?: boolean
 }
 
 export interface MyPlayer extends PlayerInfo {
@@ -97,6 +99,7 @@ export interface PlayerMovedEvent {
   element: number
   electrons: number
   look: Look
+  bot: boolean
   from: Point
   to: Point
   collected: Point[]

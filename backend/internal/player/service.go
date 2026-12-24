@@ -29,6 +29,7 @@ type Response struct {
 	Element    int    `json:"element"` // 원자 번호
 	Electrons  int    `json:"electrons"`
 	Look       Look   `json:"look"`
+	Bot        bool   `json:"bot"` // AI 플레이어인지
 }
 
 // MyResponse 는 본인에게만 주는 정보다. Token 은 새로 발급할 때만 채운다.
@@ -61,7 +62,7 @@ type MyResponse struct {
 func ToResponse(p *Player) Response {
 	pos := p.Position()
 	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(), Element: p.Element(),
-		Electrons: p.Electrons(), Look: p.Look()}
+		Electrons: p.Electrons(), Look: p.Look(), Bot: p.Bot}
 }
 
 type Service struct {
@@ -203,29 +204,47 @@ func (s *Service) Connect(p *Player) error {
 		if !s.canStand(previous) {
 			p.MoveTo(s.randomSpawn())
 		}
-		s.Players.Reindex(p, &previous)
-		s.Broadcaster.Publish(realtime.PlayerJoined, ToResponse(p), p.Position())
+		s.joined(p, previous)
 		return nil
 	})
 }
 
-func (s *Service) Disconnect(p *Player) {
-	s.Queue.Submit(func() {
-		if !p.Disconnect() {
-			return
-		}
-		s.Players.Reindex(p, nil)
-		s.Broadcaster.Publish(realtime.PlayerLeft, map[string]string{"id": p.ID}, p.Position())
-	})
+// Join 은 AI 플레이어를 at 에 나타나게 한다. 큐 안에서 부른다.
+func (s *Service) Join(p *Player, at world.Point) {
+	if !p.Connect() {
+		return
+	}
+	previous := p.Position()
+	p.MoveTo(at)
+	s.joined(p, previous)
 }
 
-// Featured 는 시작 화면 배경의 카메라가 근처를 돌 플레이어다. 접속 중인 사람 가운데 가장 최근에 움직인 사람을 고르고, 아무도 없으면 nil 이다.
+func (s *Service) joined(p *Player, previous world.Point) {
+	s.Players.Reindex(p, &previous)
+	s.Broadcaster.Publish(realtime.PlayerJoined, ToResponse(p), p.Position())
+}
+
+func (s *Service) Disconnect(p *Player) {
+	s.Queue.Submit(func() { s.Leave(p) })
+}
+
+// Leave 는 연결 하나를 끊고, 마지막 연결이었으면 맵에서 지운다. 큐 안에서 부른다.
+func (s *Service) Leave(p *Player) {
+	if !p.Disconnect() {
+		return
+	}
+	s.Players.Reindex(p, nil)
+	s.Broadcaster.Publish(realtime.PlayerLeft, map[string]string{"id": p.ID}, p.Position())
+}
+
+// Featured 는 시작 화면 배경의 카메라가 근처를 돌 플레이어다. 접속 중인 사람 가운데 가장 최근에 움직인 사람을 고르고,
+// 사람이 없으면 AI 플레이어를, 아무도 없으면 nil 을 돌려준다.
 func (s *Service) Featured() (*Response, error) {
 	var out *Response
 	err := s.Queue.Run(func() error {
 		var best *Player
 		for _, p := range s.Players.Online() {
-			if best == nil || p.movedAt.After(best.movedAt) {
+			if best == nil || best.Bot && !p.Bot || best.Bot == p.Bot && p.movedAt.After(best.movedAt) {
 				best = p
 			}
 		}
@@ -285,6 +304,17 @@ func (s *Service) isFree(pt world.Point) bool {
 }
 
 var errNoSpawn = errors.New("no free cell to spawn")
+
+// FreeCell 은 ok 를 만족하는 빈칸 하나를 무작위로 고른다. 찾지 못하면 false 다. 큐 안에서 부른다.
+func (s *Service) FreeCell(ok func(world.Point) bool) (world.Point, bool) {
+	for range 1000 {
+		pt := world.Point{X: 1 + rand.IntN(s.World.Width()-2), Y: 1 + rand.IntN(s.World.Height()-2)}
+		if s.isFree(pt) && ok(pt) {
+			return pt, true
+		}
+	}
+	return world.Point{}, false
+}
 
 func (s *Service) randomSpawn() world.Point {
 	w, h := s.World.Width(), s.World.Height()

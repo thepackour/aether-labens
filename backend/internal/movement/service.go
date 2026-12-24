@@ -70,19 +70,7 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 			p.Unlock(player.Schrodinger)
 		}
 
-		points := append([]world.Point{from, r.End}, collected...)
-		e := s.Broadcaster.Publish(realtime.PlayerMoved, struct {
-			ID         string        `json:"id"`
-			Name       string        `json:"name"`
-			ColorIndex int           `json:"colorIndex"`
-			Score      int           `json:"score"`
-			Element    int           `json:"element"`
-			Electrons  int           `json:"electrons"`
-			Look       player.Look   `json:"look"`
-			From       world.Point   `json:"from"`
-			To         world.Point   `json:"to"`
-			Collected  []world.Point `json:"collected"`
-		}{p.ID, p.Name, p.ColorIndex, p.Score(), p.Element(), p.Electrons(), p.Look(), from, r.End, collected}, points...)
+		e := s.publishMove(p, from, r.End, collected)
 
 		var warp *world.Point
 		if r.Moved() {
@@ -96,6 +84,23 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 		return nil
 	})
 	return out, err
+}
+
+func (s *Service) publishMove(p *player.Player, from, to world.Point, collected []world.Point) realtime.Event {
+	points := append([]world.Point{from, to}, collected...)
+	return s.Broadcaster.Publish(realtime.PlayerMoved, struct {
+		ID         string        `json:"id"`
+		Name       string        `json:"name"`
+		ColorIndex int           `json:"colorIndex"`
+		Score      int           `json:"score"`
+		Element    int           `json:"element"`
+		Electrons  int           `json:"electrons"`
+		Look       player.Look   `json:"look"`
+		Bot        bool          `json:"bot"`
+		From       world.Point   `json:"from"`
+		To         world.Point   `json:"to"`
+		Collected  []world.Point `json:"collected"`
+	}{p.ID, p.Name, p.ColorIndex, p.Score(), p.Element(), p.Electrons(), p.Look(), p.Bot, from, to, collected}, points...)
 }
 
 // MoveBlock 은 정사각형 화면에서 블록을 민다.
@@ -215,8 +220,9 @@ func (b board) Occupied(p world.Point) bool {
 	if b.s.Events.Fenced(b.mover, p.Offset(-b.d.DX, -b.d.DY), p) {
 		return true
 	}
-	_, ok := b.s.Players.OnlineAt(p)
-	return ok
+	// 자기가 서 있던 칸은 막힌 것이 아니다. 여러 번 움직인 결과를 미리 볼 때 필요하다
+	other, ok := b.s.Players.OnlineAt(p)
+	return ok && other != b.mover
 }
 
 func (b board) HasCrystal(p world.Point) bool { return b.s.Crystals.Has(p) || b.s.Events.Reserved(p) }

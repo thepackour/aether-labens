@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/thepackour/aether-labens/backend/internal/auth"
+	"github.com/thepackour/aether-labens/backend/internal/bot"
 	"github.com/thepackour/aether-labens/backend/internal/config"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
 	"github.com/thepackour/aether-labens/backend/internal/event"
@@ -33,6 +34,7 @@ type App struct {
 	Movement    *movement.Service
 	Shop        *shop.Service
 	Events      *event.Service
+	Bots        *bot.Service
 	Store       *persistence.Store // DB_URL 이 없으면 nil (메모리만)
 	Snapshotter *persistence.Snapshotter
 
@@ -115,6 +117,8 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Events: a.Events, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
 
+	a.Bots = &bot.Service{World: a.World, Players: a.Players, PlayerSvc: a.PlayerSvc, Movement: a.Movement, Events: a.Events,
+		Queue: a.Queue, Broadcaster: a.Broadcaster, Max: cfg.Bots}
 	a.Shop = &shop.Service{World: a.World, Crystals: a.Crystals, Events: a.Events, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius,
 		CrystalSvc: a.CrystalSvc, WorldSeed: cfg.WorldSeed,
@@ -143,12 +147,16 @@ func crystalsPerCell(cfg config.Config) float64 {
 	return float64(cfg.DailyCrystals) / float64((cfg.WidthChunks*world.ChunkSize-2)*(cfg.HeightChunks*world.ChunkSize-2))
 }
 
-// Start 는 주기 저장, 매일 재화 뿌리기, 구역 이벤트 진행을 시작한다.
+// Start 는 주기 저장, 매일 재화 뿌리기, 구역 이벤트 진행, AI 플레이어를 시작한다.
 func (a *App) Start() {
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.CrystalSvc.RunDaily(a.stop) }()
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.Events.Run(a.stop) }()
+	if a.Config.Bots > 0 {
+		a.wg.Add(1)
+		go func() { defer a.wg.Done(); a.Bots.Run(a.stop) }()
+	}
 	if a.Snapshotter != nil {
 		a.wg.Add(1)
 		go func() { defer a.wg.Done(); a.Snapshotter.Run(a.Config.SnapshotInterval, a.stop) }()
