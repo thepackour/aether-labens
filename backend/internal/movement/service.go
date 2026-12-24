@@ -3,6 +3,7 @@ package movement
 import (
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
 	"github.com/thepackour/aether-labens/backend/internal/world"
@@ -19,6 +20,7 @@ type MoveResponse struct {
 	To           world.Point       `json:"to"`
 	Collected    []world.Point     `json:"collected"`
 	ChangedCells []CellChange      `json:"changedCells"`
+	Warp         *world.Point      `json:"warp"`   // 멈춘 뒤 이벤트 때문에 옮겨졌으면 그 칸
 	Scored       int               `json:"scored"` // 이번 이동으로 얻은 점수
 	Me           player.MyResponse `json:"me"`
 	EventID      int64             `json:"eventId"`
@@ -28,6 +30,7 @@ type MoveResponse struct {
 type Service struct {
 	World       *world.World
 	Crystals    *crystal.Field
+	Events      *event.Service
 	Players     *player.Repository
 	PlayerSvc   *player.Service
 	Queue       *world.Queue
@@ -42,7 +45,7 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 		if !p.Online() {
 			return apperr.New(apperr.PlayerOffline)
 		}
-		r := Slide(s.board(), p.Position(), d)
+		r := Slide(board{s, p, d}, p.Position(), d)
 
 		collected := []world.Point{}
 		for _, pt := range r.Passed {
@@ -50,6 +53,7 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 				collected = append(collected, pt)
 			}
 		}
+		collected = append(collected, s.Events.Collect(p, r.Passed...)...)
 		p.CollectCrystals(len(collected))
 		if len(r.Passed) >= player.ContractionDistance {
 			p.Unlock(player.Contraction)
@@ -80,7 +84,14 @@ func (s *Service) MovePlayer(p *player.Player, d Direction) (MoveResponse, error
 			Collected  []world.Point `json:"collected"`
 		}{p.ID, p.Name, p.ColorIndex, p.Score(), p.Element(), p.Electrons(), p.Look(), from, r.End, collected}, points...)
 
-		out = MoveResponse{From: from, To: r.End, Collected: collected, ChangedCells: changed,
+		var warp *world.Point
+		if r.Moved() {
+			if warp = s.Events.Moved(p); warp != nil {
+				s.PlayerSvc.Relocate(p, *warp, []world.Point{})
+			}
+		}
+
+		out = MoveResponse{From: from, To: r.End, Collected: collected, ChangedCells: changed, Warp: warp,
 			Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: e.ID}
 		return nil
 	})
@@ -106,12 +117,15 @@ func (s *Service) MoveBlockOnScreen(p *player.Player, block world.Point, d Direc
 		if !p.OnScreen(block, s.ViewRadius, aspect) {
 			return apperr.New(apperr.BlockOutOfView)
 		}
+		if !s.Events.CanMoveBlock(p, block) {
+			return apperr.New(apperr.EventBlock)
+		}
 		today := s.PlayerSvc.Today()
 		if p.ColorMovesLeft(today, s.DailyMoves) <= 0 {
 			return apperr.New(apperr.DailyLimitReached)
 		}
 
-		r := SlideBlock(s.board(), block, d, cell.Value())
+		r := SlideBlock(board{s, nil, d}, block, d, cell.Value())
 		if !r.Moved() {
 			// 꼼짝도 안 하면 횟수를 쓰지 않는다
 			out = MoveResponse{From: block, To: block, Collected: []world.Point{}, ChangedCells: []CellChange{},
@@ -119,6 +133,7 @@ func (s *Service) MoveBlockOnScreen(p *player.Player, block world.Point, d Direc
 			return nil
 		}
 		p.UseColorMove(today)
+		s.Events.CountBlockMove(p)
 
 		if r.Scored {
 			changed, points, eventID := s.score(p, block, r.End, cell.Value())
@@ -184,16 +199,30 @@ func (s *Service) change(p world.Point) CellChange {
 	return CellChange{X: p.X, Y: p.Y, Cell: int(s.World.Get(p))}
 }
 
-type board struct{ s *Service }
+type board struct {
+	s *Service
+	// mover 는 움직이는 플레이어다. 블록을 움직일 때는 nil 이다.
+	mover *player.Player
+	d     Direction
+}
 
 func (b board) Solid(p world.Point) bool {
 	return !b.s.World.InBounds(p) || b.s.World.TypeAt(p).Solid()
 }
-func (b board) Occupied(p world.Point) bool   { _, ok := b.s.Players.OnlineAt(p); return ok }
-func (b board) HasCrystal(p world.Point) bool { return b.s.Crystals.Has(p) }
+
+// Occupied 는 다른 플레이어가 있거나, 이벤트 구역의 테두리에 막히는 칸인지다.
+func (b board) Occupied(p world.Point) bool {
+	if b.s.Events.Fenced(b.mover, p.Offset(-b.d.DX, -b.d.DY), p) {
+		return true
+	}
+	_, ok := b.s.Players.OnlineAt(p)
+	return ok
+}
+
+func (b board) HasCrystal(p world.Point) bool { return b.s.Crystals.Has(p) || b.s.Events.Reserved(p) }
 func (b board) Goal(p world.Point) (int, bool) {
 	c := b.s.World.Get(p)
 	return c.Value(), c.Type() == world.Goal
 }
 
-func (s *Service) board() Board { return board{s} }
+func (s *Service) board() Board { return board{s: s} }

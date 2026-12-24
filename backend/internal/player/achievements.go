@@ -18,7 +18,7 @@ const (
 	Excited       = "excited"       // 들뜬 상태
 	Expanding     = "expanding"     // 우주 팽창
 	ToTheSun      = "to-the-sun"    // 수소 모아 태양까지
-	Interference  = "interference"  // 간섭. 이벤트가 생기면 참여할 때 Unlock 한다
+	Interference  = "interference"  // 간섭
 )
 
 const (

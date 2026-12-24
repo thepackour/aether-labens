@@ -83,6 +83,8 @@ export interface MoveResult {
   changedCells: CellChange[]
   /** 이번 이동으로 얻은 점수 */
   scored: number
+  /** 이벤트 목표 칸에 멈춘 뒤 옮겨진 칸 */
+  warp: Point | null
   me: MyPlayer
   eventId: number
 }
@@ -155,6 +157,62 @@ export interface AchievementData {
 export interface UseResult {
   me: MyPlayer
   from: Point
+  collected: Point[]
+}
+
+export interface ZoneEntry {
+  id: string
+  name: string
+  /** 주운 결정 수나 이동 수 */
+  count: number
+  /** 최적 경로: 시작한 자리에서의 최단 이동 수 */
+  par: number
+  /** 목표 칸에 멈췄는지 */
+  done: boolean
+  /** 베팅: 건 블록 이동 횟수 */
+  stake: number
+  /** 베팅: 건 에테르 결정 */
+  crystalStake: number
+  /** 받은 에테르 결정. 베팅에서 잃었으면 음수 */
+  reward: number
+  /** 베팅: 따거나(양수) 잃은(음수) 블록 이동 횟수 */
+  moveReward: number
+}
+
+/** 맵의 한 구역에서 열리는 이벤트. 1분 동안 모은 다음, 모인 사람끼리 진행한다. */
+export interface ZoneEventState {
+  id: number
+  kind: string
+  phase: 'gathering' | 'betting' | 'running' | 'ended' | 'cancelled'
+  /** 구역의 왼쪽 위 칸 */
+  x: number
+  y: number
+  size: number
+  /** 지금 단계의 남은 시간과 전체 시간 */
+  leftMs: number
+  totalMs: number
+  /** 모으는 동안 구역 안에 있는 사람 수 */
+  gathered: number
+  /** 시작할 때 정해진 참가자. 성적순 */
+  players: ZoneEntry[]
+  /** 참가자만 주울 수 있는 이벤트 결정 */
+  crystals: Point[]
+  /** 멈춰야 하는 칸. held 는 참가자가 멈춰 있는지 */
+  targets: (Point & { held: boolean })[]
+  /** 협동: 지금까지 성공한 횟수와 전체 횟수 */
+  round: number
+  rounds: number
+  minPlayers: number
+  maxStake: number
+  /** 결정을 거는 단위 */
+  crystalUnit: number
+  maxCrystalStake: number
+}
+
+export interface ZoneCollectedEvent {
+  by: string
+  /** 이 참가자가 지금까지 주운 수 */
+  count: number
   collected: Point[]
 }
 

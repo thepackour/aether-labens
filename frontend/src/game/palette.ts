@@ -10,6 +10,10 @@ export const Palette = {
   glitchRed: 0xff2a6d,
   glitchCyan: 0x2af0ff,
   crystal: 0xc7a6ff,
+  /** 이벤트 구역과 이벤트 결정. 초단파 에너지 색과 같다 */
+  zone: 0xff9a4a,
+  /** 이벤트에서 멈춰야 하는 칸 */
+  target: 0xfff1a8,
   xray: 0x7f8dff,
   /** 열화상: 바깥(차가움)부터 가운데(뜨거움)까지 */
   heat: [0xc2247a, 0xff6a2a, 0xffd05a],

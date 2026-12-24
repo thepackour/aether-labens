@@ -11,6 +11,8 @@ import { CellType, cellType, cellValue, isSolid } from './cell'
 import { onScreen, viewHalf } from './screenView'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { colorOf, Palette } from './palette'
+import type { ZoneEvent } from './zoneEvent'
+import { ZoneView } from './ZoneView'
 
 /** 월드 좌표 1칸 = 32px. 화면 배율은 scale 로 맞춘다. */
 export const TILE = 32
@@ -87,6 +89,10 @@ export class GameScene {
   /** 필터를 적용할 영역. 월드 좌표라서 카메라를 따라 매 프레임 옮긴다. */
   private wallFilterArea = new Rectangle()
   private crystalLayer = new Container()
+  private zoneLayer = new Container()
+  private zone: ZoneView | null = null
+  /** 이벤트 결정을 내가 주울 수 있는지. 아니면 흐리게 그린다. */
+  private canCollectEvent = false
   private trailLayer = new Container()
   private playerLayer = new Container()
   private selection = new Graphics()
@@ -131,7 +137,7 @@ export class GameScene {
     this.app.stage.addChild(this.stars.root, this.parallax.back, this.world, this.parallax.front)
     this.thermalLayer.blendMode = 'add'
     this.world.addChild(
-      this.chunkLayer, this.wallLineLayer, this.thermalLayer, this.crystalLayer, this.trailLayer,
+      this.zoneLayer, this.chunkLayer, this.wallLineLayer, this.thermalLayer, this.crystalLayer, this.trailLayer,
       this.playerLayer, this.flareLayer, this.selection, this.aimArea,
     )
 
@@ -440,6 +446,14 @@ export class GameScene {
     this.syncPlayers()
   }
 
+  /** 이벤트 구역을 그린다. null 이면 지운다. */
+  setZone(event: ZoneEvent | null, takingPart: boolean) {
+    this.zone?.root.destroy({ children: true })
+    this.zone = event && new ZoneView(event, TILE)
+    if (this.zone) this.zoneLayer.addChild(this.zone.root)
+    this.canCollectEvent = takingPart
+  }
+
   private drawThermal(t: number) {
     if (t >= this.thermalUntil) {
       if (this.thermalDrawnAt !== 0) this.thermalLayer.clear()
@@ -488,19 +502,28 @@ export class GameScene {
 
   syncCrystals() {
     for (const [key, g] of this.crystalViews) {
-      if (!this.store.crystals.has(key)) {
+      const [x, y] = key.split(',').map(Number)
+      if (!this.store.hasCrystal(x, y)) {
         g.destroy()
         this.crystalViews.delete(key)
       }
     }
-    for (const key of this.store.crystals) {
-      if (this.crystalViews.has(key)) continue
+    for (const key of [...this.store.crystals, ...this.store.eventCrystals]) {
+      const ofEvent = this.store.eventCrystals.has(key)
+      const alpha = ofEvent && !this.canCollectEvent ? 0.35 : 1
+      const drawn = this.crystalViews.get(key)
+      if (drawn) {
+        drawn.alpha = alpha
+        continue
+      }
+      const color = ofEvent ? Palette.zone : Palette.crystal
       const [x, y] = key.split(',').map(Number)
       const g = new Graphics()
-        .circle(0, 0, 9).fill({ color: Palette.crystal, alpha: 0.18 })
-        .poly([0, -7, 5, 0, 0, 7, -5, 0]).fill({ color: Palette.crystal, alpha: 0.95 })
+        .circle(0, 0, 9).fill({ color, alpha: 0.18 })
+        .poly([0, -7, 5, 0, 0, 7, -5, 0]).fill({ color, alpha: 0.95 })
         .poly([0, -7, 5, 0, 0, 0]).fill({ color: 0xffffff, alpha: 0.6 })
       g.position.set(x * TILE + TILE / 2, y * TILE + TILE / 2)
+      g.alpha = alpha
       this.crystalLayer.addChild(g)
       this.crystalViews.set(key, g)
     }
@@ -706,6 +729,7 @@ export class GameScene {
       g.scale.set(0.9 + 0.1 * Math.sin(t * 0.005 + g.y))
     }
 
+    this.zone?.update(t, performance.now())
     this.drawThermal(t)
     this.drawAim(t)
 

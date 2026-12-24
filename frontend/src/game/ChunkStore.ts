@@ -19,6 +19,8 @@ interface StoredChunk {
 export class ChunkStore {
   readonly chunks = new Map<string, StoredChunk>()
   readonly crystals = new Set<string>()
+  /** 구역 이벤트 동안만 있는 결정. 청크와 따로 받으므로 청크를 다시 받아도 그대로 둔다. */
+  readonly eventCrystals = new Set<string>()
   readonly players = new Map<string, PlayerInfo>()
 
   constructor(readonly chunkSize: number) {}
@@ -82,10 +84,11 @@ export class ChunkStore {
   }
 
   hasCrystal(x: number, y: number) {
-    return this.crystals.has(pointKey(x, y))
+    return this.crystals.has(pointKey(x, y)) || this.eventCrystals.has(pointKey(x, y))
   }
 
   takeCrystal(x: number, y: number) {
-    return this.crystals.delete(pointKey(x, y))
+    this.crystals.delete(pointKey(x, y))
+    this.eventCrystals.delete(pointKey(x, y))
   }
 }

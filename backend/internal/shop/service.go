@@ -6,6 +6,7 @@ import (
 
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
 	"github.com/thepackour/aether-labens/backend/internal/world"
@@ -42,6 +43,7 @@ type UseResponse struct {
 type Service struct {
 	World       *world.World
 	Crystals    *crystal.Field
+	Events      *event.Service
 	Players     *player.Repository
 	PlayerSvc   *player.Service
 	Queue       *world.Queue
@@ -172,6 +174,9 @@ func (s *Service) UseOnScreen(p *player.Player, id string, target *world.Point, 
 			if !p.RefillColorMoves(s.PlayerSvc.Today(), radioRefill) {
 				err = apperr.New(apperr.MovesAlreadyFull)
 			}
+		case Microwave:
+			// 아무도 모이지 않아 취소되면 에너지를 돌려준다
+			err = s.Events.Open(p.Position(), func() { p.AddEnergy(Microwave, 1) })
 		case Infrared:
 			p.ExtendThermal(time.Now(), thermalTime)
 		case Ultraviolet:
@@ -225,21 +230,21 @@ func (s *Service) teleport(p *player.Player, target *world.Point, aspect float64
 	if _, taken := s.Players.OnlineAt(to); taken || s.World.TypeAt(to).Solid() {
 		return nil, apperr.New(apperr.TargetBlocked)
 	}
-	from := p.Position()
+	if !s.Events.CanXRay(p) {
+		return nil, apperr.New(apperr.EventNoXRay)
+	}
+	if s.Events.Fenced(p, p.Position(), to) {
+		return nil, apperr.New(apperr.EventFence)
+	}
 	collected := []world.Point{}
 	if s.Crystals.Take(to) {
 		collected = append(collected, to)
-		p.CollectCrystals(1)
 	}
+	collected = append(collected, s.Events.Collect(p, to)...)
+	p.CollectCrystals(len(collected))
 	p.UseXRay(today)
 	p.Unlock(player.QuantumLeap)
-	p.MoveTo(to)
-	s.Players.Reindex(p, &from)
-	s.Broadcaster.Publish(realtime.PlayerTeleported, struct {
-		player.Response
-		From      world.Point   `json:"from"`
-		Collected []world.Point `json:"collected"`
-	}{player.ToResponse(p), from, collected}, from, to)
+	s.PlayerSvc.Relocate(p, to, collected)
 	return collected, nil
 }
 

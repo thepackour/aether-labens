@@ -36,6 +36,12 @@ var (
 	XRayLimit             = Code{"XRAY_LIMIT", http.StatusTooManyRequests, "X선 에너지는 하루에 2번만 쓸 수 있어요."}
 	TargetOutOfView       = Code{"TARGET_OUT_OF_VIEW", http.StatusBadRequest, "너무 멀어요. 더 가까운 칸을 골라 주세요."}
 	TargetBlocked         = Code{"TARGET_BLOCKED", http.StatusConflict, "막힌 칸이에요. 빈칸을 골라 주세요."}
+	EventInProgress       = Code{"EVENT_IN_PROGRESS", http.StatusConflict, "이미 다른 이벤트가 열려 있어요. 끝난 뒤에 쓸 수 있어요."}
+	EventNoXRay           = Code{"EVENT_NO_XRAY", http.StatusConflict, "이 이벤트에서는 순간이동할 수 없어요."}
+	EventBlock            = Code{"EVENT_BLOCK", http.StatusConflict, "이벤트 구역의 블록은 참가자만 움직일 수 있어요."}
+	BettingClosed         = Code{"BETTING_CLOSED", http.StatusConflict, "지금은 걸 수 없어요."}
+	NotEnoughMoves        = Code{"NOT_ENOUGH_MOVES", http.StatusConflict, "남은 블록 이동 횟수보다 많이 걸 수 없어요."}
+	EventFence            = Code{"EVENT_FENCE", http.StatusConflict, "이벤트가 끝날 때까지 구역 테두리를 넘을 수 없어요."}
 	WorldBusy             = Code{"WORLD_BUSY", http.StatusServiceUnavailable, "서버가 바쁩니다. 잠시 후 다시 시도하세요."}
 )
 

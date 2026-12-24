@@ -16,6 +16,7 @@ import (
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
 	"github.com/thepackour/aether-labens/backend/internal/auth"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/movement"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
@@ -32,6 +33,7 @@ type Server struct {
 	PlayerSvc      *player.Service
 	Movement       *movement.Service
 	Shop           *shop.Service
+	Events         *event.Service
 	Queue          *world.Queue
 	Broadcaster    *realtime.Broadcaster
 	ViewRadius     int
@@ -49,6 +51,8 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/world", s.worldInfo)
 	mux.HandleFunc("GET /api/world/chunks/{cx}/{cy}", s.chunk)
+	mux.HandleFunc("GET /api/event", s.zoneEvent)
+	mux.HandleFunc("POST /api/event/bet", s.authed(s.bet))
 	mux.HandleFunc("POST /api/players", s.createPlayer)
 	mux.HandleFunc("GET /api/players/me", s.authed(s.me))
 	mux.HandleFunc("GET /api/auth/config", s.authConfig)
@@ -130,6 +134,34 @@ func (s *Server) chunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// zoneEvent 는 지금 열린 구역 이벤트다. 없으면 event 가 null 이다.
+func (s *Server) zoneEvent(w http.ResponseWriter, r *http.Request) {
+	state, lastEventID, err := s.Events.Current()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Event       *event.State `json:"event"`
+		LastEventID int64        `json:"lastEventId"`
+	}{state, lastEventID})
+}
+
+func (s *Server) bet(w http.ResponseWriter, r *http.Request, p *player.Player) {
+	var req struct {
+		Stake    int `json:"stake"`
+		Crystals int `json:"crystals"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.Events.Bet(p, req.Stake, req.Crystals); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
 }
 
 func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request) {

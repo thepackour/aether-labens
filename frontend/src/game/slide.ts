@@ -25,7 +25,7 @@ export function blockStops(store: ChunkStore, block: Point): BlockStop[] {
       const [nx, ny] = [x + dx, y + dy]
       const cell = store.getCell(nx, ny)
       if (cell === undefined || isSolid(cell)) break
-      if (players.has(`${nx},${ny}`) || store.crystals.has(`${nx},${ny}`)) break
+      if (players.has(`${nx},${ny}`) || store.hasCrystal(nx, ny)) break
       if (cellType(cell) === CellType.GOAL) {
         if (cellValue(cell) === color) {
           ;[x, y] = [nx, ny]

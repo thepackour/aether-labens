@@ -219,6 +219,18 @@ func (s *Service) Disconnect(p *Player) {
 	})
 }
 
+// Relocate 는 플레이어를 미끄러지지 않고 to 로 옮기고 알린다. 큐 안에서 부른다.
+func (s *Service) Relocate(p *Player, to world.Point, collected []world.Point) {
+	from := p.Position()
+	p.MoveTo(to)
+	s.Players.Reindex(p, &from)
+	s.Broadcaster.Publish(realtime.PlayerTeleported, struct {
+		Response
+		From      world.Point   `json:"from"`
+		Collected []world.Point `json:"collected"`
+	}{ToResponse(p), from, collected}, from, to)
+}
+
 // ToMyResponse 는 큐 안에서 부른다.
 func (s *Service) ToMyResponse(p *Player, token *string) MyResponse {
 	pos := p.Position()

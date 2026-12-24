@@ -11,6 +11,7 @@ import AchievementNotice from './AchievementNotice.vue'
 import AchievementsView from './AchievementsView.vue'
 import CustomizeView from './CustomizeView.vue'
 import EnergyPicker from './EnergyPicker.vue'
+import EventPanel from './EventPanel.vue'
 import ExpansionNotice from './ExpansionNotice.vue'
 import GameHud from './GameHud.vue'
 import SaveCard, { type SaveReason } from './SaveCard.vue'
@@ -29,6 +30,7 @@ const hud = shallowRef<HudState>({
   message: null,
   aiming: false,
   thermalUntil: 0,
+  zoneEvent: null,
   expanded: null,
 })
 const failed = ref<string | null>(null)
@@ -139,6 +141,9 @@ onBeforeUnmount(() => {
       @customize="panel = 'customize'"
       @achievements="panel = 'achievements'"
     />
+    <Transition name="slide">
+      <EventPanel v-if="hud.me && hud.zoneEvent" :key="hud.zoneEvent.id" :event="hud.zoneEvent" :me="hud.me" @bet="(moves, crystals) => controller?.bet(moves, crystals)" />
+    </Transition>
     <EnergyPicker
       v-if="hud.me"
       :energy="hud.me.energy"
@@ -146,7 +151,7 @@ onBeforeUnmount(() => {
       :disabled="panel !== null"
       @use="useEnergy"
     />
-    <div class="system">
+    <div class="system" :class="{ below: hud.zoneEvent }">
       <Transition name="slide">
         <!-- 상점에 가려진 채 사라지지 않게, 게임 화면으로 돌아오면 보여 준다 -->
         <ExpansionNotice
@@ -233,6 +238,12 @@ onBeforeUnmount(() => {
   .slide-enter-from,
   .slide-leave-to {
     transform: none;
+  }
+}
+/* 이벤트 안내가 같은 자리에 떠 있으면 그 아래로 내린다 */
+@media (min-width: 481px) {
+  .below {
+    margin-top: 170px;
   }
 }
 .shop-enter-active,

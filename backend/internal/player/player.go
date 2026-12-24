@@ -131,6 +131,12 @@ func (p *Player) UseColorMove(today time.Time) {
 	p.dirty = true
 }
 
+// AddColorMoves 는 오늘 남은 횟수를 n 만큼 늘리거나(양수) 줄인다(음수). 베팅으로 딴 횟수는 하루 최대치를 넘을 수 있다.
+func (p *Player) AddColorMoves(today time.Time, n int) {
+	p.UseColorMove(today)
+	p.ColorMovesUsed -= n + 1
+}
+
 func (p *Player) TakeDirty() bool {
 	was := p.dirty
 	p.dirty = false

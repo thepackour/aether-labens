@@ -21,7 +21,7 @@ func ParseDirection(s string) (Direction, bool) {
 // Board 는 미끄러짐 계산에 필요한 맵 정보다.
 type Board interface {
 	Solid(p world.Point) bool    // 벽·블록·맵 밖처럼 들어갈 수 없는 칸
-	Occupied(p world.Point) bool // 다른 플레이어가 서 있는 칸
+	Occupied(p world.Point) bool // 다른 플레이어처럼, 부술 수는 없고 앞에서 멈춰야 하는 칸
 	HasCrystal(p world.Point) bool
 	Goal(p world.Point) (color int, ok bool) // 색 칸이면 그 색 번호
 }
@@ -41,11 +41,12 @@ func Slide(b Board, start world.Point, d Direction) SlideResult {
 	passed := []world.Point{}
 	for {
 		next := current.Offset(d.DX, d.DY)
-		if b.Solid(next) {
-			return SlideResult{Start: start, End: current, Passed: passed, Hit: &next}
-		}
+		// 이벤트 구역 바로 밖의 금 간 블록은 부딪힌 것이 아니므로 Occupied 를 먼저 본다
 		if b.Occupied(next) {
 			return SlideResult{Start: start, End: current, Passed: passed}
+		}
+		if b.Solid(next) {
+			return SlideResult{Start: start, End: current, Passed: passed, Hit: &next}
 		}
 		current = next
 		passed = append(passed, current)

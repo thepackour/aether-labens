@@ -111,7 +111,7 @@ func (p *Player) OnScreen(pt world.Point, base int, aspect float64) bool {
 
 // RefillColorMoves 는 오늘 남은 블록 이동 횟수를 최대치 안에서 n 회 채운다. 이미 가득이면 false 다.
 func (p *Player) RefillColorMoves(today time.Time, n int) bool {
-	if !sameDay(p.ColorMovesDate, today) || p.ColorMovesUsed == 0 {
+	if !sameDay(p.ColorMovesDate, today) || p.ColorMovesUsed <= 0 {
 		return false
 	}
 	p.ColorMovesUsed = max(0, p.ColorMovesUsed-n)

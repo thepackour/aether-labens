@@ -7,6 +7,7 @@ import (
 
 	"github.com/thepackour/aether-labens/backend/internal/apperr"
 	"github.com/thepackour/aether-labens/backend/internal/crystal"
+	"github.com/thepackour/aether-labens/backend/internal/event"
 	"github.com/thepackour/aether-labens/backend/internal/player"
 	"github.com/thepackour/aether-labens/backend/internal/realtime"
 	"github.com/thepackour/aether-labens/backend/internal/world"
@@ -32,7 +33,8 @@ func newFixture(t *testing.T) *fixture {
 	field := crystal.NewField()
 	loc, _ := time.LoadLocation("Asia/Seoul")
 	psvc := &player.Service{Players: repo, World: w, Crystals: field, Queue: q, Broadcaster: b, Location: loc, DailyMoves: 2}
-	svc := &Service{World: w, Crystals: field, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 2}
+	events := &event.Service{Only: "crystals", PlayerSvc: psvc, World: w, Crystals: field, Players: repo, Queue: q, Broadcaster: b}
+	svc := &Service{World: w, Crystals: field, Events: events, Players: repo, PlayerSvc: psvc, Queue: q, Broadcaster: b, ViewRadius: 10, DailyMoves: 2}
 	me := player.New("p1", player.HashToken("t"), "me", 0, world.Point{X: 40, Y: 40})
 	repo.Save(me)
 	if err := psvc.Connect(me); err != nil {
@@ -321,5 +323,41 @@ func TestFiftyCellSlideUnlocksContraction(t *testing.T) {
 	r, _ = f.svc.MovePlayer(f.me, left) // 89 → 39, 50칸
 	if r.To != pt(39, 40) || len(r.Me.NewAchievements) != 1 || r.Me.NewAchievements[0] != player.Contraction {
 		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestEventZoneHoldsParticipantsUntilItEnds(t *testing.T) {
+	f := newFixture(t)
+	outsider := player.New("p2", player.HashToken("t2"), "out", 0, pt(10, 41))
+	f.repo.Save(outsider)
+	if err := f.psvc.Connect(outsider); err != nil {
+		t.Fatal(err)
+	}
+	f.w.Set(pt(49, 40), world.NewCell(world.Cracked, 3)) // 구역 바로 밖
+	f.w.Set(pt(60, 41), world.NewCell(world.Wall, 0))
+	if err := f.svc.Events.Open(f.me.Position(), nil); err != nil { // 구역은 (32,32)~(48,48)
+		t.Fatal(err)
+	}
+	start := time.Now().Add(event.GatherTime)
+	f.svc.Events.Tick(start)
+
+	r, err := f.svc.MovePlayer(f.me, right)
+	if err != nil || r.To != pt(48, 40) || len(r.ChangedCells) != 0 {
+		t.Fatalf("got %+v %v", r, err)
+	}
+	if r, _ := f.svc.MovePlayer(outsider, right); r.To != pt(31, 41) {
+		t.Fatalf("outsider stopped at %v", r.To)
+	}
+	f.w.Set(pt(38, 35), world.NewCell(world.Color, 1))
+	if _, err := f.svc.MoveBlock(outsider, pt(38, 35), right); code(err) != "EVENT_BLOCK" {
+		t.Fatalf("outsider moved a block: %v", err)
+	}
+	f.w.Set(pt(48, 37), world.NewCell(world.Color, 1))
+	if r, err := f.svc.MoveBlock(f.me, pt(48, 37), right); err != nil || r.To != pt(48, 37) {
+		t.Fatalf("block left the zone: %+v %v", r, err)
+	}
+	f.svc.Events.Tick(start.Add(time.Hour))
+	if r, _ := f.svc.MovePlayer(f.me, down); r.To.Y <= 48 {
+		t.Fatalf("still held at %v", r.To)
 	}
 }

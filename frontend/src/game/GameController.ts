@@ -12,13 +12,19 @@ import type {
   Point,
   WorldExpandedEvent,
   WorldInfo,
+  ZoneCollectedEvent,
+  ZoneEventState,
 } from '../api/types'
 import { atomOf } from './atom'
 import { CellType, cellType, cellValue } from './cell'
-import { ChunkStore, chunkKey } from './ChunkStore'
+import { ChunkStore, chunkKey, pointKey } from './ChunkStore'
 import { GameScene } from './GameScene'
 import { bindInput } from './input'
 import type { EnergyId } from '../shop/items'
+import { toZoneEvent, withCount, type ZoneEvent } from './zoneEvent'
+
+/** 끝난 이벤트의 결과를 보여 주는 시간 */
+const RESULT_MS = 8000
 
 export interface HudState {
   me: MyPlayer | null
@@ -31,6 +37,8 @@ export interface HudState {
   aiming: boolean
   /** 열화상이 꺼지는 때(performance.now 기준). 꺼져 있으면 0 */
   thermalUntil: number
+  /** 열린 구역 이벤트. 끝난 뒤에도 결과를 잠시 남겨 둔다 */
+  zoneEvent: ZoneEvent | null
   /** 방금 맵이 넓어졌으면 새 크기 */
   expanded: WorldExpandedEvent | null
 }
@@ -60,8 +68,12 @@ export class GameController {
     message: null,
     aiming: false,
     thermalUntil: 0,
+    zoneEvent: null,
     expanded: null,
   }
+  /** 화면에 반영한 마지막 구역 이벤트의 SSE ID */
+  private zoneEventId = 0
+  private zoneTimer: number | undefined
   private paused = false
   private aiming = false
   /** 맵이 넓어진 이벤트 ID. 그보다 먼저 찍힌 청크에는 헐린 벽이 남아 있다. */
@@ -117,6 +129,14 @@ export class GameController {
   applyPurchase(me: MyPlayer) {
     this.setMe(me)
     this.scene.syncPlayers()
+  }
+
+  async bet(stake: number, crystals: number) {
+    try {
+      await api.bet(stake, crystals)
+    } catch (e) {
+      this.handleError(e)
+    }
   }
 
   useEnergy(id: EnergyId) {
@@ -178,11 +198,11 @@ export class GameController {
     this.updateHud({ me, thermalUntil: me.thermalMs > 0 ? performance.now() + me.thermalMs : 0 })
   }
 
-  /** 다른 플레이어가 내 빛나는 블록을 옮기거나 넣어 버렸을 때 다시 맞춘다. */
+  /** 내가 움직이지 않았는데 가진 것이나 업적이 바뀌었을 때 다시 맞춘다. 예: 다른 플레이어가 내 빛나는 블록을 옮겼다. */
   private async refreshItems() {
     try {
-      const { energy, glowing } = await api.me()
-      if (this.me) this.setMe({ ...this.me, energy, glowing, thermalMs: Math.max(0, this.hud.thermalUntil - performance.now()) })
+      const { crystals, colorMovesLeft, energy, glowing, newAchievements } = await api.me()
+      if (this.me) this.setMe({ ...this.me, crystals, colorMovesLeft, energy, glowing, newAchievements, thermalMs: Math.max(0, this.hud.thermalUntil - performance.now()) })
     } catch {
       // 다음 이동 응답에서 맞춰진다
     }
@@ -193,6 +213,7 @@ export class GameController {
     this.unbindInput?.()
     this.scene?.destroy()
     window.clearTimeout(this.messageTimer)
+    window.clearTimeout(this.zoneTimer)
   }
 
   // ------------------------------------------------------------ 동기화
@@ -214,6 +235,8 @@ export class GameController {
     this.scene.setViewRadius(this.me.viewRadius)
     this.scene.syncPlayers()
     this.setMe(this.me)
+    this.zoneEventId = 0 // 서버가 다시 켜졌으면 ID 도 처음부터 다시 시작한다
+    void this.refreshZone()
     await this.ensureChunksAround(this.me, true)
   }
 
@@ -370,8 +393,49 @@ export class GameController {
         }
         break
       }
+      case 'zone-event':
+        if (id > this.zoneEventId) this.applyZone(data as ZoneEventState, id)
+        break
+      case 'zone-collected': {
+        const e = data as ZoneCollectedEvent
+        const zone = this.hud.zoneEvent
+        if (!zone || id <= this.zoneEventId) return
+        this.zoneEventId = id
+        for (const c of e.collected) this.store.eventCrystals.delete(pointKey(c.x, c.y))
+        this.scene.syncCrystals()
+        this.updateHud({ zoneEvent: { ...zone, players: withCount(zone.players, e.by, e.count) } })
+        return
+      }
     }
     this.updateHud({})
+  }
+
+  /** 연결할 때마다 지금 열린 이벤트를 받는다. 끊긴 동안 밀린 알림은 남은 시간이 맞지 않는다. */
+  private async refreshZone() {
+    try {
+      const { event, lastEventId } = await api.zoneEvent()
+      if (lastEventId >= this.zoneEventId) this.applyZone(event, lastEventId)
+    } catch {
+      // 다음 zone-event 에서 맞춰진다
+    }
+  }
+
+  private applyZone(state: ZoneEventState | null, id: number) {
+    this.zoneEventId = id
+    const before = this.hud.zoneEvent
+    const over = state?.phase === 'ended' || state?.phase === 'cancelled'
+    this.store.eventCrystals.clear()
+    for (const c of state?.crystals ?? []) this.store.eventCrystals.add(pointKey(c.x, c.y))
+    const zone = state && toZoneEvent(state, performance.now())
+    const takingPart = zone?.players.some((p) => p.id === this.me?.id) ?? false
+    this.scene.setZone(over ? null : zone, takingPart)
+    this.scene.syncCrystals()
+    window.clearTimeout(this.zoneTimer)
+    if (over) this.zoneTimer = window.setTimeout(() => this.updateHud({ zoneEvent: null }), RESULT_MS)
+    // 단계가 넘어가거나 협동에 성공하면 에너지·횟수·결정·업적이 바뀔 수 있다
+    const advanced = state?.id !== before?.id || state?.phase !== before?.phase || state?.round !== before?.round
+    if (advanced && (takingPart || state?.phase === 'cancelled')) void this.refreshItems()
+    this.updateHud({ zoneEvent: zone })
   }
 
   private isGlowing(p: Point) {
@@ -387,6 +451,7 @@ export class GameController {
 
   private onStreamStatus(status: 'open' | 'reconnecting' | 'closed') {
     this.updateHud({ connection: status })
+    if (status === 'open') void this.refreshZone()
     if (status === 'closed') {
       // 서버가 연결을 거절했다. 서버가 다시 켜져서 플레이어가 사라졌을 수 있다.
       api
@@ -425,7 +490,8 @@ export class GameController {
       await new Promise<void>((resolve) => this.scene.animateMove(result.me.id, result.from, result.to, resolve))
       this.scene.syncCrystals()
       this.scene.syncPlayers()
-      void this.ensureChunksAround(result.to)
+      if (result.warp) this.scene.teleport(result.me.id, result.to, result.warp)
+      void this.ensureChunksAround(result.me)
     } catch (e) {
       this.handleError(e)
     }

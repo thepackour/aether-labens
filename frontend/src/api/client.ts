@@ -1,4 +1,4 @@
-import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, Point, ShopData, UseResult, WorldInfo } from './types'
+import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, Point, ShopData, UseResult, WorldInfo, ZoneEventState } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const TOKEN_KEY = 'aether-labens.token'
@@ -52,6 +52,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   world: () => request<WorldInfo>('GET', '/api/world'),
   chunk: (cx: number, cy: number) => request<ChunkData>('GET', `/api/world/chunks/${cx}/${cy}`),
+  /** 지금 열린 구역 이벤트 */
+  zoneEvent: () => request<{ event: ZoneEventState | null; lastEventId: number }>('GET', '/api/event'),
+  /** 베팅 이벤트에 걸 블록 이동 횟수와 에테르 결정을 정한다. */
+  bet: (stake: number, crystals: number) => request<unknown>('POST', '/api/event/bet', { stake, crystals }),
   createPlayer: (name: string) => request<MyPlayer>('POST', '/api/players', { name }),
   me: () => request<MyPlayer>('GET', '/api/players/me'),
   authConfig: () => request<{ googleClientId: string }>('GET', '/api/auth/config'),

@@ -49,7 +49,7 @@ export const ACHIEVEMENTS: readonly AchievementInfo[] = [
   { id: 'coin-picker', category: 'tutorial', name: '동전 줍기', description: '에테르 결정 10개 이상 수집', crystals: 10 },
   // E=mc² 이 보이도록 E, m, c, ² 만 굵게 쓴다
   { id: 'ether-merch', category: 'tutorial', name: '*E*ther=*m*er*c*h*²*', description: '상점에서 아이템 구매' },
-  { id: 'interference', category: 'tutorial', name: '간섭', description: '이벤트에 참여', pending: true },
+  { id: 'interference', category: 'tutorial', name: '간섭', description: '이벤트에 참여' },
   { id: 'stabilization', category: 'tutorial', name: '안정화', description: '전자를 구매' },
   { id: 'contraction', category: 'challenge', name: '길이 수축', description: '50칸 이상의 거리를 한 번에 이동' },
   { id: 'chain-reaction', category: 'challenge', name: '연쇄 반응', description: '1분 안에 색 블록 3개를 색 칸으로 이동' },
