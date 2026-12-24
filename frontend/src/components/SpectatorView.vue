@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { freeFocus } from '../game/focus'
 import { FADE_MS, Spectator } from '../game/Spectator'
 
-/** 다른 플레이어가 실시간으로 노는 배경. panel 에 가려지지 않는 쪽에 그 플레이어를 둔다. */
+/** 맵에서 실시간으로 벌어지는 일을 보여 주는 배경. panel 에 가려지지 않는 쪽을 가운데로 삼는다. */
 const props = defineProps<{ panel: HTMLElement | null }>()
 
 const host = ref<HTMLElement | null>(null)

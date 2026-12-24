@@ -15,7 +15,7 @@ export class GameStream {
   private source: EventSource | null = null
 
   constructor(
-    /** /api/stream?token= 이나 /api/stream/watch?player= */
+    /** /api/stream?token= 이나 /api/stream/watch?cx=&cy= */
     private readonly path: string,
     private readonly onEvent: StreamHandler,
     private readonly onStatus: (status: 'open' | 'reconnecting' | 'closed') => void,

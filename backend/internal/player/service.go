@@ -219,7 +219,7 @@ func (s *Service) Disconnect(p *Player) {
 	})
 }
 
-// Featured 는 시작 화면 배경에서 따라갈 플레이어다. 접속 중인 사람 가운데 가장 최근에 움직인 사람을 고르고, 아무도 없으면 nil 이다.
+// Featured 는 시작 화면 배경의 카메라가 근처를 돌 플레이어다. 접속 중인 사람 가운데 가장 최근에 움직인 사람을 고르고, 아무도 없으면 nil 이다.
 func (s *Service) Featured() (*Response, error) {
 	var out *Response
 	err := s.Queue.Run(func() error {

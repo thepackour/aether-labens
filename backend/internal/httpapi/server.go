@@ -256,10 +256,10 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.PlayerSvc.Disconnect(p)
-	s.serveEvents(w, r, p, lastEventID)
+	s.serveEvents(w, r, p.Position, lastEventID)
 }
 
-// featured 는 시작 화면 배경에서 따라갈 플레이어다. 접속한 사람이 없으면 player 가 null 이다.
+// featured 는 시작 화면 배경의 카메라가 근처를 돌 플레이어다. 접속한 사람이 없으면 player 가 null 이다.
 func (s *Server) featured(w http.ResponseWriter, r *http.Request) {
 	p, err := s.PlayerSvc.Featured()
 	if err != nil {
@@ -269,18 +269,30 @@ func (s *Server) featured(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]*player.Response{"player": p})
 }
 
-// watch 는 로그인하지 않고 다른 플레이어 주변을 구경하는 스트림이다. 맵에 나타나지 않고 아무것도 바꾸지 못한다.
+// watch 는 로그인하지 않고 청크 (cx, cy) 주변을 구경하는 스트림이다. 맵에 나타나지 않고 아무것도 바꾸지 못한다.
 func (s *Server) watch(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.Players.ByID(r.URL.Query().Get("player"))
-	if !ok {
-		writeError(w, apperr.New(apperr.PlayerNotFound))
+	cx, err1 := strconv.Atoi(r.URL.Query().Get("cx"))
+	cy, err2 := strconv.Atoi(r.URL.Query().Get("cy"))
+	if err1 != nil || err2 != nil {
+		writeError(w, apperr.New(apperr.InvalidInput))
 		return
 	}
 	lastEventID, ok := resumeFrom(w, r)
 	if !ok {
 		return
 	}
-	s.serveEvents(w, r, p, lastEventID)
+	err := s.Queue.Run(func() error {
+		if !s.World.HasChunk(cx, cy) {
+			return apperr.New(apperr.ChunkNotFound)
+		}
+		return nil
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	at := world.Point{X: cx * world.ChunkSize, Y: cy * world.ChunkSize}
+	s.serveEvents(w, r, func() world.Point { return at }, lastEventID)
 }
 
 // resumeFrom 은 다시 연결한 브라우저가 마지막으로 받은 이벤트 ID 다. 처음 연결이면 nil 이다.
@@ -301,13 +313,13 @@ func resumeFrom(w http.ResponseWriter, r *http.Request) (*int64, bool) {
 }
 
 // serveEvents 는 연결이 끊길 때까지 around 주변의 이벤트를 흘려보낸다.
-func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request, around *player.Player, lastEventID *int64) {
+func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request, around func() world.Point, lastEventID *int64) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
-	sub := s.Broadcaster.Subscribe(around.Position, lastEventID)
+	sub := s.Broadcaster.Subscribe(around, lastEventID)
 	defer s.Broadcaster.Unsubscribe(sub)
 
 	// 쓰기 제한 시간이 없는 연결이라 서버의 WriteTimeout 을 풀어 둔다.

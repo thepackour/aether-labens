@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -151,14 +152,14 @@ func TestAPI(t *testing.T) {
 	}
 }
 
-// 로그인하지 않아도 가장 최근에 움직인 플레이어를 구경할 수 있고, 구경꾼은 접속자로 세지 않는다.
+// 로그인하지 않아도 맵을 구경할 수 있고, 구경꾼은 접속자로 세지 않는다.
 func TestWatch(t *testing.T) {
 	a, srv := newServer(t, testConfig())
 	if status, body := call(t, "GET", srv.URL+"/api/featured", "", ""); status != 200 || body["player"] != nil {
 		t.Fatalf("nobody online %d %v", status, body)
 	}
-	if status, body := call(t, "GET", srv.URL+"/api/stream/watch?player=nope", "", ""); status != 404 || body["code"] != "PLAYER_NOT_FOUND" {
-		t.Fatalf("missing player %d %v", status, body)
+	if status, body := call(t, "GET", srv.URL+"/api/stream/watch?cx=9&cy=9", "", ""); status != 404 || body["code"] != "CHUNK_NOT_FOUND" {
+		t.Fatalf("missing chunk stream %d %v", status, body)
 	}
 
 	var players []*player.Player
@@ -188,9 +189,10 @@ func TestWatch(t *testing.T) {
 		}
 	}
 
+	at := players[0].Position()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/stream/watch?player="+players[0].ID, nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/api/stream/watch?cx=%d&cy=%d", srv.URL, at.ChunkX(), at.ChunkY()), nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

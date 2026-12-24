@@ -1,36 +1,41 @@
 import { api } from '../api/client'
 import { GameStream } from '../api/stream'
-import type { PlayerInfo, PlayerMovedEvent, Point, WorldInfo, ZoneCollectedEvent, ZoneEventState } from '../api/types'
-import { ChunkStore, pointKey } from './ChunkStore'
+import type { Point, WorldInfo, ZoneCollectedEvent, ZoneEventState } from '../api/types'
+import { ChunkStore, chunkKey, pointKey } from './ChunkStore'
 import { GameScene } from './GameScene'
+import { Wander } from './wander'
 import { applyWorldEvent } from './worldEvents'
 import { toZoneEvent } from './zoneEvent'
 
-/** 따라갈 사람을 다시 살피는 간격 */
-const CHECK_MS = 5000
-/** 이만큼 움직이지 않으면 다른 사람을 찾아본다 */
-const IDLE_MS = 15000
-/** 다른 곳으로 옮겨 가기 전에 화면이 어두워지는 시간. SpectatorView 의 transition 과 맞춘다 */
+/** 플레이어가 어디 있는지, 연결이 끊기지 않았는지 살피는 간격 */
+const CHECK_MS = 10000
+/** 맵을 통째로 다시 받기 전에 화면이 어두워지는 시간. SpectatorView 의 transition 에 쓴다 */
 export const FADE_MS = 500
 
 /**
- * 로그인하기 전에 다른 플레이어가 노는 모습을 실시간으로 보여 준다.
- * 서버가 고른 플레이어를 따라가고, 아무도 없으면 맵을 천천히 떠돈다.
+ * 로그인하기 전에 맵에서 벌어지는 일을 실시간으로 보여 준다.
+ * 카메라는 누구도 따라가지 않고 맵을 천천히 떠돌되, 플레이어가 있으면 그 근처를 돈다.
  */
 export class Spectator {
   private world: WorldInfo | null = null
   private store!: ChunkStore
   private scene: GameScene | null = null
+  private wander: Wander | null = null
+  /** 가장 최근에 움직인 플레이어의 자리 */
+  private crowd: Point | null = null
   private stream: GameStream | null = null
-  private target: string | null = null
-  private movedAt = 0
+  /** 옮겨 갈 청크의 스트림. 열리면 stream 을 대신한다 */
+  private next: GameStream | null = null
+  /** 지금 구독하는 청크 */
+  private chunk = ''
+  private zoneEventId = 0
+  private loading = new Set<string>()
   private timer: number | undefined
   private stopped = false
   private focus: Point = { x: 0.5, y: 0.5 }
-  private loading = new Set<string>()
-  private zoneEventId = 0
-  /** 장면을 바꿀 때마다 늘어난다. 이전 장면을 위해 보낸 요청이 늦게 와도 섞이지 않게 한다. */
+  /** 맵을 다시 받을 때마다 늘어난다. 이전에 보낸 요청이 늦게 와도 섞이지 않게 한다. */
   private visit = 0
+  private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   constructor(
     private readonly host: HTMLElement,
@@ -44,12 +49,12 @@ export class Spectator {
   stop() {
     this.stopped = true
     window.clearTimeout(this.timer)
-    this.stream?.close()
+    this.disconnect()
     this.scene?.destroy()
     this.scene = null
   }
 
-  /** 따라가는 플레이어가 놓일 화면 위치(0~1) */
+  /** 카메라가 비추는 점이 놓일 화면 위치(0~1) */
   setFocus(focus: Point) {
     this.focus = focus
     this.scene?.setFocus(focus)
@@ -58,12 +63,9 @@ export class Spectator {
   private async check() {
     window.clearTimeout(this.timer)
     try {
-      const watching = this.target !== null && performance.now() - this.movedAt < IDLE_MS
-      if (!document.hidden && !watching) {
-        const { player } = await api.featured()
-        if (this.stopped) return
-        // 따라갈 사람이 없어졌으면 있던 자리에 머문다
-        if (!this.world || (player && player.id !== this.target)) await this.visitPlayer(player)
+      if (!document.hidden) {
+        this.crowd = (await api.featured()).player
+        if (!this.stopped && !this.stream && !this.next) await this.enter()
       }
     } catch {
       // 배경일 뿐이라 알리지 않고 다음에 다시 해 본다
@@ -71,17 +73,21 @@ export class Spectator {
     if (!this.stopped) this.timer = window.setTimeout(() => void this.check(), CHECK_MS)
   }
 
-  private async visitPlayer(player: PlayerInfo | null) {
+  /** 맵을 처음부터 받는다. 떠돌던 자리가 있으면 거기서 이어 간다. */
+  private async enter() {
     const visit = ++this.visit
     const world = await api.world()
     if (this.stopped || visit !== this.visit) return
-    if (this.world) {
+    if (this.scene) {
       this.onVisible(false)
       await new Promise((resolve) => window.setTimeout(resolve, FADE_MS))
       if (this.stopped || visit !== this.visit) return
-    }
-    this.stream?.close()
-    if (!this.scene) {
+      for (const { cx, cy } of [...this.store.chunks.values()]) this.scene.removeChunkView(cx, cy)
+      this.store.clear()
+      this.store.eventCrystals.clear()
+      this.scene.setZone(null, false)
+      this.scene.syncPlayers()
+    } else {
       this.store = new ChunkStore(world.chunkSize)
       const scene = new GameScene(this.store)
       try {
@@ -97,51 +103,70 @@ export class Spectator {
       this.scene = scene
       scene.setFocus(this.focus)
     }
-    const at = player ?? { x: (world.widthChunks * world.chunkSize) / 2, y: (world.heightChunks * world.chunkSize) / 2 }
-    for (const { cx, cy } of [...this.store.chunks.values()]) this.scene.removeChunkView(cx, cy)
-    this.store.clear()
-    this.store.eventCrystals.clear()
-    if (player) this.store.players.set(player.id, player)
-    this.scene.setZone(null, false)
+    this.world = world
     this.scene.setViewRadius(world.viewRadius)
-    this.scene.syncPlayers()
-    this.scene.watch(player?.id ?? null, at)
     this.loading.clear()
     this.zoneEventId = 0
-    this.world = world
-    this.target = player?.id ?? null
-    this.movedAt = performance.now()
 
-    if (player) {
-      this.stream = new GameStream(
-        `/api/stream/watch?player=${encodeURIComponent(player.id)}`,
-        (type, id, data) => visit === this.visit && this.onEvent(type, id, data),
-        // 서버가 다시 켜지는 중일 수 있다. 다음 확인 때 처음부터 다시 연결한다
-        (status) => visit === this.visit && status === 'closed' && this.lose(),
-      )
-      this.stream.open()
-    }
-    await Promise.all([this.loadChunks(at), this.loadZone()])
-    if (!this.stopped && visit === this.visit) this.onVisible(true)
+    const [width, height] = [world.widthChunks * world.chunkSize, world.heightChunks * world.chunkSize]
+    const from = this.wander?.at ?? this.crowd ?? { x: width / 2, y: height / 2 }
+    const wander = new Wander(from, width, height, () => this.crowd)
+    this.wander = wander
+    this.scene.spectate((ms) => {
+      if (this.still) return wander.at
+      const at = wander.step(ms)
+      if (this.stream && this.chunk !== chunkKey(...this.store.chunkOf(at.x, at.y))) {
+        this.subscribe()
+      }
+      return at
+    })
+    this.subscribe()
   }
 
-  /** 따라갈 사람을 놓쳤다. 보던 장면은 그대로 두고 다음 확인 때 새로 고른다. */
-  private lose() {
+  /**
+   * 카메라가 있는 청크 주변의 이벤트를 받는다. 새 연결이 열릴 때(hello)까지 이전 연결을 남겨 둬서,
+   * 청크를 옮기는 사이의 변화를 놓치지 않는다. 맵도 hello 다음에 받아야 빠지는 변화가 없다.
+   */
+  private subscribe() {
+    const [cx, cy] = this.store.chunkOf(this.wander!.at.x, this.wander!.at.y)
+    this.chunk = chunkKey(cx, cy)
+    this.next?.close()
+    const stream = new GameStream(
+      `/api/stream/watch?cx=${cx}&cy=${cy}`,
+      (type, id, data) => {
+        if (stream === this.next) {
+          this.stream?.close()
+          this.stream = stream
+          this.next = null
+        }
+        if (stream === this.stream) this.onEvent(type, id, data)
+      },
+      (status) => {
+        // 서버가 거절했다. 다시 켜지는 중일 수 있어 다음 확인 때 처음부터 연결한다
+        if (status === 'closed' && (stream === this.stream || stream === this.next)) this.disconnect()
+      },
+    )
+    this.next = stream
+    stream.open()
+  }
+
+  private disconnect() {
     this.stream?.close()
-    this.target = null
-    this.scene?.unfollow()
+    this.next?.close()
+    this.stream = this.next = null
   }
 
   private onEvent(type: string, id: number, data: unknown) {
-    const { scene, target } = this
-    if (!scene || target === null) return
+    const { scene } = this
+    if (!scene) return
     switch (type) {
       case 'hello':
+        void this.reveal()
         return
       case 'resync':
       case 'world-expanded':
-        // 받아 둔 맵이 낡았다. 같은 사람이라도 처음부터 다시 받는다
-        this.lose()
+        // 받아 둔 맵이 낡았다
+        this.disconnect()
         void this.check()
         return
       case 'zone-event':
@@ -153,24 +178,21 @@ export class Spectator {
         return
     }
     applyWorldEvent(this.store, scene, type, id, data)
-    if (type === 'player-left' && (data as { id: string }).id === target) {
-      this.lose()
-      return
-    }
-    if (type === 'player-moved' || type === 'player-teleported') {
-      const player = this.store.players.get(target)
-      if (!player || (data as PlayerMovedEvent).id !== target) return
-      this.movedAt = performance.now()
-      void this.loadChunks(player)
-    }
   }
 
-  /** at 주변 3x3 청크를 받아 두고, 멀어진 청크와 플레이어는 버린다. */
-  private async loadChunks(at: Point) {
+  private async reveal() {
+    const { visit } = this
+    await Promise.all([this.loadChunks(), this.loadZone()])
+    if (!this.stopped && visit === this.visit) this.onVisible(true)
+  }
+
+  /** 카메라 주변 3x3 청크를 받아 두고, 멀어진 청크와 플레이어는 버린다. */
+  private async loadChunks() {
     const { world, scene, store, visit } = this
     if (!world || !scene) return
-    const [mx, my] = store.chunkOf(at.x, at.y)
-    const far = (cx: number, cy: number) => Math.abs(cx - mx) > 2 || Math.abs(cy - my) > 2
+    const [mx, my] = store.chunkOf(this.wander!.at.x, this.wander!.at.y)
+    const far = (cx: number, cy: number) => Math.abs(cx - mx) > 1 || Math.abs(cy - my) > 1
+    // 이벤트가 오지 않는 청크는 낡아 가므로 다시 다가갈 때 새로 받는다
     for (const { cx, cy } of [...store.chunks.values()]) {
       if (!far(cx, cy)) continue
       store.removeChunk(cx, cy)
@@ -182,7 +204,7 @@ export class Spectator {
     const loads: Promise<void>[] = []
     for (let cy = Math.max(0, my - 1); cy <= Math.min(world.heightChunks - 1, my + 1); cy++) {
       for (let cx = Math.max(0, mx - 1); cx <= Math.min(world.widthChunks - 1, mx + 1); cx++) {
-        const key = `${cx},${cy}`
+        const key = chunkKey(cx, cy)
         if (store.hasChunk(cx, cy) || this.loading.has(key)) continue
         this.loading.add(key)
         loads.push(
@@ -197,7 +219,6 @@ export class Spectator {
         )
       }
     }
-    if (!loads.length) return
     await Promise.allSettled(loads)
     if (this.stopped || visit !== this.visit) return
     scene.syncCrystals()

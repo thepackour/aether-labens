@@ -54,10 +54,6 @@ interface GoalBurst {
 
 const BURST_MS = 520
 const ZOOM_MS = 900
-/** 구경할 때 카메라가 플레이어를 따라잡는 빠르기 */
-const CHASE_MS = 260
-/** 접속한 사람이 없을 때 카메라가 떠도는 폭(칸) */
-const DRIFT = 6
 /** 열화상을 다시 계산하는 간격 */
 const THERMAL_REFRESH_MS = 120
 
@@ -123,8 +119,8 @@ export class GameScene {
   private myCell: Point = { x: 0, y: 0 }
   private ready = false
   /** 구경할 때의 카메라. 게임 중에는 null 이고 내 캐릭터에 고정된다. */
-  private spectate: { follow: string | null; rest: Point; since: number; at: Point | null } | null = null
-  /** 구경할 때 따라가는 플레이어가 놓일 화면 위치(0~1) */
+  private camera: ((deltaMS: number) => Point) | null = null
+  /** 구경할 때 카메라가 비추는 칸이 놓일 화면 위치(0~1) */
   private focus: Point = { x: 0.5, y: 0.5 }
 
   constructor(private readonly store: ChunkStore) {}
@@ -185,15 +181,9 @@ export class GameScene {
     this.zoom = { from: this.viewRadius, to: radius, start: this.time }
   }
 
-  /** 내 캐릭터 없이 구경한다. follow 를 따라가고, null 이면 rest 둘레를 천천히 떠돈다. */
-  watch(follow: string | null, rest: Point) {
-    this.spectate = { follow, rest, since: this.time, at: null }
-  }
-
-  /** 따라가던 플레이어를 놓고 지금 자리에서 떠돈다. */
-  unfollow() {
-    const cam = this.spectate
-    if (cam) this.spectate = { follow: null, rest: cam.at ?? cam.rest, since: this.time, at: cam.at }
+  /** 내 캐릭터 없이 구경한다. camera 는 매 프레임 비출 칸을 돌려준다. */
+  spectate(camera: (deltaMS: number) => Point) {
+    this.camera = camera
   }
 
   setFocus(focus: Point) {
@@ -420,7 +410,7 @@ export class GameScene {
   private refreshColorRange() {
     for (const view of this.chunkViews.values()) {
       for (const c of view.colors) {
-        c.root.alpha = this.spectate || onScreen(c, this.myCell, this.viewRadius, this.aspect) ? 1 : 0.3
+        c.root.alpha = this.camera || onScreen(c, this.myCell, this.viewRadius, this.aspect) ? 1 : 0.3
       }
     }
   }
@@ -765,22 +755,14 @@ export class GameScene {
     }
   }
 
-  /** 화면 가운데에 놓을 칸. 게임 중에는 내 캐릭터에 고정이고, 구경할 때는 따라가는 플레이어를 부드럽게 쫓는다. */
+  /** 화면 가운데에 놓을 칸. 게임 중에는 내 캐릭터에 고정된다. */
   private cameraCenter(deltaMS: number): Point | undefined {
-    const cam = this.spectate
-    if (!cam) return this.myId ? this.playerViews.get(this.myId) : undefined
-    const target = (cam.follow !== null && this.playerViews.get(cam.follow)) || {
-      x: cam.rest.x + Math.sin((this.time - cam.since) * 0.00011) * DRIFT,
-      y: cam.rest.y + Math.sin((this.time - cam.since) * 0.00007) * DRIFT,
-    }
-    const k = 1 - Math.exp(-deltaMS / CHASE_MS)
-    cam.at = cam.at
-      ? { x: cam.at.x + (target.x - cam.at.x) * k, y: cam.at.y + (target.y - cam.at.y) * k }
-      : { x: target.x, y: target.y }
+    if (!this.camera) return this.myId ? this.playerViews.get(this.myId) : undefined
+    const at = this.camera(deltaMS)
     const { width, height } = this.app.screen
     return {
-      x: cam.at.x + ((0.5 - this.focus.x) * width) / this.scale / TILE,
-      y: cam.at.y + ((0.5 - this.focus.y) * height) / this.scale / TILE,
+      x: at.x + ((0.5 - this.focus.x) * width) / this.scale / TILE,
+      y: at.y + ((0.5 - this.focus.y) * height) / this.scale / TILE,
     }
   }
 
