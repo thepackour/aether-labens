@@ -4,6 +4,11 @@ import { decodeBase64 } from './cell'
 export const chunkKey = (cx: number, cy: number) => `${cx},${cy}`
 export const pointKey = (x: number, y: number) => `${x},${y}`
 
+/** 나와 AI 를 뺀 사람 수. */
+export function peopleAround(players: Iterable<PlayerInfo>, myId: string | undefined): number {
+  return [...players].filter((p) => p.id !== myId && !p.bot).length
+}
+
 interface StoredChunk {
   cx: number
   cy: number

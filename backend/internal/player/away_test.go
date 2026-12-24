@@ -65,3 +65,15 @@ func TestReconnectsAtNearestFreeCell(t *testing.T) {
 		t.Fatal("위치 색인이 갱신되지 않았습니다")
 	}
 }
+
+func TestBotsLeaveNoAwayCell(t *testing.T) {
+	s := newAwayService(t)
+	at := world.Point{X: 40, Y: 40}
+	b := New("b", "b", "b", 0, at)
+	b.Bot = true
+	s.Join(b, at)
+	s.Leave(b)
+	if s.Players.AwayAt(at) || len(s.Players.awayAt) != 0 {
+		t.Fatal("AI 플레이어가 나간 자리는 비워 둘 필요가 없다")
+	}
+}

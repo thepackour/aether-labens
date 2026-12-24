@@ -6,6 +6,7 @@ import { ParallaxView } from './ParallaxView'
 import { Starfield } from './Starfield'
 import { blockStops } from './slide'
 import { WallTint } from './wallTint'
+import { XRayJumpView } from './XRayJumpView'
 import type { PlayerInfo, Point } from '../api/types'
 import { CellType, cellType, cellValue, isSolid } from './cell'
 import { onScreen, viewHalf } from './screenView'
@@ -65,6 +66,8 @@ interface PlayerView {
   x: number
   y: number
   anim?: { from: Point; to: Point; start: number; duration: number; done: () => void }
+  /** X선 순간이동 연출. x, y 는 이미 도착한 칸이다. */
+  jump?: XRayJumpView
 }
 
 interface Trail {
@@ -447,6 +450,7 @@ export class GameScene {
   }
 
   /** 순간이동: 떠난 자리와 도착한 자리에서 빛이 퍼진다. 위치는 부르는 쪽이 store 에 먼저 넣는다. */
+  /** 출발한 칸에서 가늘어지며 사라지고, 도착한 칸에 엑스레이 윤곽이 비친 다음 나타난다. */
   teleport(id: string, from: Point, to: Point) {
     const view = this.playerViews.get(id)
     if (view?.anim) {
@@ -454,9 +458,38 @@ export class GameScene {
       view.anim = undefined
       done()
     }
-    this.burst(from, Palette.xray)
-    this.burst(to, Palette.xray)
     this.syncPlayers()
+    const moved = this.playerViews.get(id)
+    if (!moved) return
+    this.endJump(moved)
+    moved.jump = new XRayJumpView(from, to, this.time, TILE, moved.atom)
+    this.playerLayer.addChild(moved.jump.root)
+    this.drawJump(moved, this.time)
+  }
+
+  private drawJump(view: PlayerView, t: number) {
+    const { jump, root, atom, label } = view
+    if (!jump) return
+    const frame = jump.update(t, atom)
+    if (frame.done) {
+      this.endJump(view)
+      return
+    }
+    const at = frame.leaving ? jump.from : jump.to
+    root.position.set((at.x + 0.5) * TILE, (at.y + 0.5) * TILE)
+    atom.root.scale.set(frame.scaleX, frame.scaleY)
+    atom.root.alpha = frame.alpha
+    label.alpha = frame.alpha
+  }
+
+  /** 연출을 끝내거나 중간에 그만두고 원래 모습으로 되돌린다. */
+  private endJump(view: PlayerView) {
+    if (!view.jump) return
+    view.jump.destroy()
+    view.jump = undefined
+    view.atom.root.scale.set(1)
+    view.atom.root.alpha = 1
+    view.label.alpha = 1
   }
 
   /** 이벤트 구역을 그린다. null 이면 지운다. */
@@ -547,6 +580,7 @@ export class GameScene {
   syncPlayers() {
     for (const [id, view] of this.playerViews) {
       if (!this.store.players.has(id)) {
+        view.jump?.destroy()
         view.root.destroy({ children: true })
         this.playerViews.delete(id)
       }
@@ -605,6 +639,7 @@ export class GameScene {
       return
     }
     view.anim?.done()
+    this.endJump(view)
     const cells = Math.abs(to.x - from.x) + Math.abs(to.y - from.y)
     if (cells === 0) {
       view.anim = undefined
@@ -679,6 +714,7 @@ export class GameScene {
       }
       view.atom.update(t)
       this.placePlayer(view)
+      this.drawJump(view, t)
     }
 
     // 이동 빛
@@ -757,7 +793,12 @@ export class GameScene {
 
   /** 화면 가운데에 놓을 칸. 게임 중에는 내 캐릭터에 고정된다. */
   private cameraCenter(deltaMS: number): Point | undefined {
-    if (!this.camera) return this.myId ? this.playerViews.get(this.myId) : undefined
+    if (!this.camera) {
+      const me = this.myId ? this.playerViews.get(this.myId) : undefined
+      if (!me?.jump) return me
+      const { from, to, frame } = me.jump
+      return { x: from.x + (to.x - from.x) * frame.camera, y: from.y + (to.y - from.y) * frame.camera }
+    }
     const at = this.camera(deltaMS)
     const { width, height } = this.app.screen
     return {

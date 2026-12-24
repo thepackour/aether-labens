@@ -12,9 +12,9 @@ func (s *Service) RefillCracked() (int, error) {
 	placed := 0
 	err := s.Queue.Run(func() error {
 		// 붙어 있는 금 간 블록은 밀어도 깨지지 않아, 바로 옆에 놓으면 플레이어가 갇힐 수 있다.
-		// 접속하지 않은 플레이어도 그 자리로 돌아오므로 함께 피한다
+		// 접속하지 않은 플레이어도 그 자리로 돌아오므로 함께 피한다. AI 플레이어는 All 에 없어 Online 으로 더한다
 		near := map[world.Point]bool{}
-		for _, p := range s.Players.All() {
+		for _, p := range append(s.Players.All(), s.Players.Online()...) {
 			at := p.Position()
 			near[at] = true
 			for _, d := range directions {

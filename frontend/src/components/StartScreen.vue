@@ -25,7 +25,7 @@ function submit() {
     <div class="shade" />
     <ConsoleFrame ref="panel" class="panel">
       <h1>Aether Labens</h1>
-      <p v-if="namingGoogleAccount" class="naming">처음 오셨네요! 닉네임을 정하면 바로 시작해요.</p>
+      <p v-if="namingGoogleAccount" class="naming">닉네임을 정하면 바로 시작합니다.</p>
       <form @submit.prevent="submit">
         <input v-model="name" maxlength="16" placeholder="닉네임" aria-label="닉네임" autofocus :disabled="busy" />
         <button type="submit" class="go" :disabled="busy || !name.trim()">{{ busy ? '접속 중…' : '시작' }}</button>
@@ -39,9 +39,8 @@ function submit() {
         <GoogleButton :client-id="googleClientId" @credential="(c) => emit('google', c)" />
       </div>
       <ul class="help">
-        <li><b>방향키 / WASD / 스와이프</b> 미끄러지기</li>
-        <li><b>색상 블록 클릭</b> 선택한 뒤 방향을 누르면 블록이 미끄러져요 (하루 횟수 제한)</li>
-        <li><b>금 간 블록</b> 숫자만큼 부딪히면 부서져요</li>
+        <li><b>방향키 / WASD / 스와이프</b> 벽에 부딪힐 때까지 이동</li>
+        <li><b>색상 블록 클릭</b> 화면 안에서 선택한 뒤 이동 (하루 횟수 제한)</li>
       </ul>
     </ConsoleFrame>
   </div>

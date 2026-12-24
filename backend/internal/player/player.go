@@ -19,6 +19,7 @@ type Player struct {
 	TokenHash  string // 처음 만들 때 준 토큰. 원문은 저장하지 않고 SHA-256 해시만 둔다
 	Name       string
 	ColorIndex int
+	Bot        bool // 서버가 움직이는 AI 플레이어(internal/bot). 사람 수에 세지 않고 저장하지 않는다
 
 	position       atomic.Pointer[world.Point]
 	Crystals       int
@@ -47,6 +48,13 @@ func New(id, tokenHash, name string, colorIndex int, pos world.Point) *Player {
 	p := &Player{ID: id, TokenHash: tokenHash, Name: name, ColorIndex: colorIndex, dirty: true}
 	p.achievements.Rewarded = true
 	p.position.Store(&pos)
+	return p
+}
+
+// NewBot 은 원소가 정해진 AI 플레이어다. 토큰이 없고, Repository 에 Save 하지 않아 DB 에도 남지 않는다.
+func NewBot(name string, colorIndex, element int) *Player {
+	p := New(NewID(), "", name, colorIndex, world.Point{})
+	p.Bot, p.element = true, element
 	return p
 }
 

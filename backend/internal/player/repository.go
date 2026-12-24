@@ -45,7 +45,7 @@ func (r *Repository) Save(p *Player) {
 	r.indexAway(p)
 }
 
-// indexAway 는 잠금을 잡은 채로 부른다.
+// indexAway 는 잠금을 잡은 채로 부른다. AI 플레이어는 나가면 같은 자리로 돌아오지 않으므로 세지 않는다.
 func (r *Repository) indexAway(p *Player) {
 	if old, ok := r.awayAt[p]; ok {
 		delete(r.awayAt, p)
@@ -53,7 +53,7 @@ func (r *Repository) indexAway(p *Player) {
 			delete(r.away, old)
 		}
 	}
-	if !p.Online() {
+	if !p.Online() && !p.Bot {
 		pos := p.Position()
 		r.awayAt[p] = pos
 		r.away[pos]++
@@ -139,6 +139,12 @@ func (r *Repository) All() []*Player {
 	return out
 }
 
+// People 은 접속 중인 사람이다. AI 플레이어는 뺀다.
+func (r *Repository) People() []*Player {
+	return slices.DeleteFunc(r.Online(), func(p *Player) bool { return p.Bot })
+}
+
+// Online 은 맵에 있는 모든 플레이어다. AI 플레이어도 들어 있다.
 func (r *Repository) Online() []*Player {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

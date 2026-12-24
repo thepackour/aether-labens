@@ -228,7 +228,7 @@ func (s *Service) autoOpen(now time.Time) {
 	if due || s.nextAuto.IsZero() {
 		s.nextAuto = now.Truncate(AutoInterval).Add(AutoInterval)
 	}
-	if !due || s.now != nil || len(s.Players.Online()) == 0 {
+	if !due || s.now != nil || len(s.Players.People()) == 0 {
 		return
 	}
 	_ = s.open(world.Point{X: rand.IntN(s.World.Width()), Y: rand.IntN(s.World.Height())}, now, nil)
@@ -243,6 +243,7 @@ func (s *Service) begin(now time.Time) {
 		s.cancel()
 		return
 	}
+	s.evictBots()
 	for _, p := range players {
 		e.entries = append(e.entries, &Entry{ID: p.ID, Name: p.Name})
 		p.Unlock(player.Interference)
@@ -256,6 +257,33 @@ func (s *Service) begin(now time.Time) {
 		s.enter(e.phase, now, bettingTime)
 	}
 	s.publish()
+}
+
+// evictBots 는 구역 안에 있는 AI 플레이어를 밖으로 옮긴다. 참가자의 길을 막지 않게 하기 위해서다.
+func (s *Service) evictBots() {
+	for _, p := range s.Players.Online() {
+		if !p.Bot || !s.InZone(p.Position()) {
+			continue
+		}
+		if to, ok := s.PlayerSvc.FreeCell(func(pt world.Point) bool { return !s.InZone(pt) }); ok {
+			s.PlayerSvc.Relocate(p, to, []world.Point{})
+		}
+	}
+}
+
+// InZone 은 열린 이벤트(모집 중 포함)의 구역 안인지다. 열린 이벤트가 없으면 false 다.
+func (s *Service) InZone(pt world.Point) bool { return s.now != nil && s.now.contains(pt) }
+
+// Gathering 은 사람을 모으는 중인지다.
+func (s *Service) Gathering() bool { return s.now != nil && s.now.phase == Gathering }
+
+// ZoneDistance 는 열린 이벤트의 구역까지 몇 칸 떨어져 있는지다. 구역 안이거나 열린 이벤트가 없으면 0 이다.
+func (s *Service) ZoneDistance(pt world.Point) int {
+	if s.now == nil {
+		return 0
+	}
+	o := s.now.origin
+	return max(0, o.X-pt.X, pt.X-(o.X+ZoneSize-1), o.Y-pt.Y, pt.Y-(o.Y+ZoneSize-1))
 }
 
 // fallback 은 뽑힌 종류를 할 수 없을 때, 할 수 있는 다른 종류로 바꾼다. 결정 이벤트는 언제나 할 수 있다.
@@ -304,9 +332,10 @@ func (s *Service) finish(phase Phase) {
 	s.now = nil
 }
 
+// inside 는 구역 안에 있는 사람이다. AI 플레이어는 이벤트에 끼지 않는다.
 func (s *Service) inside() []*player.Player {
 	var out []*player.Player
-	for _, p := range s.Players.Online() {
+	for _, p := range s.Players.People() {
 		if s.now.contains(p.Position()) {
 			out = append(out, p)
 		}
