@@ -58,5 +58,5 @@ func TestFuseNeedsScoreAndParticles(t *testing.T) {
 	if p.Fuse() {
 		t.Fatal("입자가 없다")
 	}
-	unseen(t, p, FirstGoal, FusionID(2))
+	unseen(t, p, FusionID(2))
 }

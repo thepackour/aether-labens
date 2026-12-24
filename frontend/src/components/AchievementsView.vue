@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue'
-import { ACHIEVEMENT_CATEGORIES, ACHIEVEMENTS, type AchievementCategory, type AchievementInfo } from '../achievements/achievements'
+import { ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_REWARDS, ACHIEVEMENTS, type AchievementCategory, type AchievementInfo } from '../achievements/achievements'
 import { api, ApiError } from '../api/client'
 import type { AchievementData } from '../api/types'
 import AchievementName from './AchievementName.vue'
+import AchievementReward from './AchievementReward.vue'
 import ConsolePanel from './ConsolePanel.vue'
 
 const emit = defineEmits<{ close: [] }>()
@@ -70,7 +71,10 @@ onMounted(load)
           <h3><AchievementName :name="isSecret(a) ? '???' : a.name" /></h3>
           <p>{{ isSecret(a) ? '숨겨진 업적' : a.description }}</p>
         </div>
-        <span class="state">{{ status(a) }}</span>
+        <div class="side">
+          <AchievementReward :reward="ACHIEVEMENT_REWARDS[a.category]" />
+          <span v-if="status(a)">{{ status(a) }}</span>
+        </div>
       </li>
     </ul>
 
@@ -162,7 +166,11 @@ li p {
   background: #ffd84f;
   box-shadow: 0 0 10px #ffd84f;
 }
-.state {
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
   color: var(--float-muted);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;

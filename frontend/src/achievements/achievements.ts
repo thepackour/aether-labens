@@ -25,6 +25,18 @@ export const ACHIEVEMENT_CATEGORIES = [
 
 export type AchievementCategory = (typeof ACHIEVEMENT_CATEGORIES)[number]['id']
 
+export interface AchievementReward {
+  score: number
+  crystals: number
+}
+
+/** 달성하면 서버가 주는 보상. 백엔드 internal/player/achievements.go 의 rewardOf 와 맞춘다. */
+export const ACHIEVEMENT_REWARDS: Record<AchievementCategory, AchievementReward> = {
+  tutorial: { score: 5, crystals: 5 },
+  challenge: { score: 10, crystals: 20 },
+  element: { score: 0, crystals: 10 },
+}
+
 /** 받침이 없거나 ㄹ 받침이면 "로", 아니면 "으로". 한글로 끝나는 말만 받는다. */
 export function withRo(word: string): string {
   const final = (word.charCodeAt(word.length - 1) - 0xac00) % 28

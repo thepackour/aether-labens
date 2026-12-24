@@ -44,6 +44,7 @@ const maxSessions = 10
 
 func New(id, tokenHash, name string, colorIndex int, pos world.Point) *Player {
 	p := &Player{ID: id, TokenHash: tokenHash, Name: name, ColorIndex: colorIndex, dirty: true}
+	p.achievements.Rewarded = true
 	p.position.Store(&pos)
 	return p
 }
@@ -65,14 +66,13 @@ func (p *Player) MoveTo(pos world.Point) {
 	}
 }
 
-// Score 는 다음 원소로 핵융합하는 데 필요한 점수다. 색상 블록을 같은 색 칸에 넣으면 오른다.
+// Score 는 다음 원소로 핵융합하는 데 필요한 점수다. 색상 블록을 같은 색 칸에 넣거나 업적을 달성하면 오른다.
 func (p *Player) Score() int { return p.score }
 
 func (p *Player) AddScore(n int) {
 	if n != 0 {
 		p.score += n
 		p.dirty = true
-		p.unlockFirstGoal()
 	}
 }
 

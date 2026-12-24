@@ -208,7 +208,8 @@ func TestBlockIntoSameColorGoalScores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.To != pt(42, 45) || r.Scored != 1 || r.Me.Score != 1 || r.Me.Crystals != 0 || r.Me.ColorMovesLeft != 1 {
+	// 점수 1 에 첫 업적 "시작"의 보상(점수 5, 재화 5)이 더해진다
+	if r.To != pt(42, 45) || r.Scored != 1 || r.Me.Score != 1+5 || r.Me.Crystals != 5 || r.Me.ColorMovesLeft != 1 {
 		t.Fatalf("got %+v", r)
 	}
 	// 둘 다 사라지고 같은 색으로 다른 곳에 하나씩 새로 생긴다
