@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ChunkStore, peopleAround } from './ChunkStore'
+import { ChunkStore, playersAround } from './ChunkStore'
 import { DEFAULT_LOOK } from './look'
 import { CellType, cellType, cellValue, makeCell } from './cell'
 
@@ -52,8 +52,8 @@ describe('ChunkStore', () => {
     expect(store.hasCrystal(3, 4)).toBe(true)
   })
 
-  it('주변 사람 수에서 나와 AI 는 뺀다', () => {
+  it('주변 인원에서 나만 빼고 AI 는 센다', () => {
     const player = (id: string, bot = false) => ({ id, bot, name: id, colorIndex: 0, score: 0, element: 1, electrons: 0, look: DEFAULT_LOOK, x: 0, y: 0 })
-    expect(peopleAround([player('me'), player('other'), player('ai', true)], 'me')).toBe(1)
+    expect(playersAround([player('me'), player('other'), player('ai', true)], 'me')).toBe(2)
   })
 })
