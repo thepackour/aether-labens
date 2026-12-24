@@ -151,6 +151,73 @@ func TestAPI(t *testing.T) {
 	}
 }
 
+// 로그인하지 않아도 가장 최근에 움직인 플레이어를 구경할 수 있고, 구경꾼은 접속자로 세지 않는다.
+func TestWatch(t *testing.T) {
+	a, srv := newServer(t, testConfig())
+	if status, body := call(t, "GET", srv.URL+"/api/featured", "", ""); status != 200 || body["player"] != nil {
+		t.Fatalf("nobody online %d %v", status, body)
+	}
+	if status, body := call(t, "GET", srv.URL+"/api/stream/watch?player=nope", "", ""); status != 404 || body["code"] != "PLAYER_NOT_FOUND" {
+		t.Fatalf("missing player %d %v", status, body)
+	}
+
+	var players []*player.Player
+	for _, name := range []string{"하나", "둘"} {
+		_, created := call(t, "POST", srv.URL+"/api/players", "", `{"name":"`+name+`"}`)
+		p, _ := a.Players.ByID(created["id"].(string))
+		if err := a.PlayerSvc.Connect(p); err != nil {
+			t.Fatal(err)
+		}
+		players = append(players, p)
+	}
+	for _, p := range players {
+		// 한 방향은 막혀 있을 수 있다
+		from := p.Position()
+		for _, d := range []string{"UP", "DOWN", "LEFT", "RIGHT"} {
+			dir, _ := movement.ParseDirection(d)
+			if _, err := a.Movement.MovePlayer(p, dir); err != nil {
+				t.Fatal(err)
+			}
+			if p.Position() != from {
+				break
+			}
+		}
+		_, body := call(t, "GET", srv.URL+"/api/featured", "", "")
+		if got := body["player"].(map[string]any)["id"]; got != p.ID {
+			t.Fatalf("featured %v, want %s", got, p.Name)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/stream/watch?player="+players[0].ID, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	events := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if name, ok := strings.CutPrefix(sc.Text(), "event:"); ok {
+				events <- name
+			}
+		}
+	}()
+	expectEvent(t, events, "hello")
+	up, _ := movement.ParseDirection("UP")
+	if _, err := a.Movement.MovePlayer(players[0], up); err != nil {
+		t.Fatal(err)
+	}
+	expectEvent(t, events, "player-moved", "cell-changed")
+	if n := len(a.Players.Online()); n != 2 {
+		t.Fatalf("online %d, want 2", n)
+	}
+	a.PlayerSvc.Disconnect(players[0])
+	expectEvent(t, events, "player-left")
+}
+
 // expectEvent 는 want 이벤트를 기다린다. 그 전에 오는 skip 이벤트는 넘긴다.
 func expectEvent(t *testing.T, events <-chan string, want string, skip ...string) {
 	t.Helper()

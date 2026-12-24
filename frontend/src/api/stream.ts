@@ -15,14 +15,15 @@ export class GameStream {
   private source: EventSource | null = null
 
   constructor(
-    private readonly token: string,
+    /** /api/stream?token= 이나 /api/stream/watch?player= */
+    private readonly path: string,
     private readonly onEvent: StreamHandler,
     private readonly onStatus: (status: 'open' | 'reconnecting' | 'closed') => void,
   ) {}
 
   open() {
     this.close()
-    const source = new EventSource(apiUrl(`/api/stream?token=${encodeURIComponent(this.token)}`))
+    const source = new EventSource(apiUrl(this.path))
     this.source = source
     for (const type of EVENT_TYPES) {
       source.addEventListener(type, (e) => {

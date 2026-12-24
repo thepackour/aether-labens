@@ -1,4 +1,4 @@
-import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, Point, ShopData, UseResult, WorldInfo, ZoneEventState } from './types'
+import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, PlayerInfo, Point, ShopData, UseResult, WorldInfo, ZoneEventState } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const TOKEN_KEY = 'aether-labens.token'
@@ -56,6 +56,8 @@ export const api = {
   zoneEvent: () => request<{ event: ZoneEventState | null; lastEventId: number }>('GET', '/api/event'),
   /** 베팅 이벤트에 걸 블록 이동 횟수와 에테르 결정을 정한다. */
   bet: (stake: number, crystals: number) => request<unknown>('POST', '/api/event/bet', { stake, crystals }),
+  /** 시작 화면 배경에서 따라갈 플레이어. 접속한 사람이 없으면 null */
+  featured: () => request<{ player: PlayerInfo | null }>('GET', '/api/featured'),
   createPlayer: (name: string) => request<MyPlayer>('POST', '/api/players', { name }),
   me: () => request<MyPlayer>('GET', '/api/players/me'),
   authConfig: () => request<{ googleClientId: string }>('GET', '/api/auth/config'),
