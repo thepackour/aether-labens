@@ -20,7 +20,7 @@ const (
 	tickInterval = 250 * time.Millisecond
 	// headcountInterval 마다 사람 수를 보고 AI 를 하나씩 늘리거나 줄인다.
 	headcountInterval = 30 * time.Second
-	// stuckTime 이 지나도 좁은 곳에서 나갈 수 없으면 다른 곳으로 옮긴다.
+	// stuckTime 이 지나도 좁은 곳에서 나갈 수 없으면 순간이동한다.
 	stuckTime = 15 * time.Second
 
 	// mistakeRate 는 목적지로 가지 않고 엉뚱한 방향으로 갈 확률이다.
@@ -268,7 +268,7 @@ func (s *Service) move(b *bot, d movement.Direction) world.Point {
 	return to
 }
 
-// escape 는 좁은 곳에 갇힌 AI 를 잠시 뒤 다른 곳으로 옮기고, 옮겼는지 돌려준다.
+// escape 는 좁은 곳에 갇힌 AI 가 잠시 뒤 X선을 쓴 것처럼 화면 안의 다른 칸으로 순간이동하게 하고, 옮겼는지 돌려준다.
 // 옆에 선 사람 때문에 잠깐 막힌 것일 수 있어 조금 기다린다.
 func (s *Service) escape(b *bot, now time.Time) bool {
 	if !s.cramped(b.p, b.p.Position()) {
@@ -281,7 +281,12 @@ func (s *Service) escape(b *bot, now time.Time) bool {
 	if now.Sub(b.stuckAt) < stuckTime {
 		return false
 	}
-	to, ok := s.spot(b.p)
+	to, ok := s.PlayerSvc.FreeCell(func(pt world.Point) bool {
+		return b.p.OnScreen(pt, s.Movement.ViewRadius, 1) && s.allowed(pt) && !s.cramped(b.p, pt)
+	})
+	if !ok {
+		to, ok = s.spot(b.p) // 화면 안에는 나갈 곳이 없다
+	}
 	if ok {
 		s.PlayerSvc.Relocate(b.p, to, []world.Point{})
 		b.stuckAt = time.Time{}

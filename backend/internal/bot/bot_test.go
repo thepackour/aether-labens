@@ -317,8 +317,16 @@ func TestMovesOutWhenStuck(t *testing.T) {
 			}
 		}
 	})
-	f.pass(stuckTime+15*time.Second, nil)
-	if p.Position() == at {
+	to := at
+	f.pass(stuckTime+15*time.Second, func() {
+		if to == at {
+			to = p.Position()
+		}
+	})
+	if to == at {
 		t.Fatal("갇힌 채로 있다")
+	}
+	if distance(at, to) > f.s.Movement.ViewRadius+1 {
+		t.Errorf("X선으로 갈 수 있는 화면 밖으로 옮겨졌다: %v → %v", at, to)
 	}
 }
