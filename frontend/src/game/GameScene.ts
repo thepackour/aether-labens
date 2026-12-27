@@ -57,6 +57,10 @@ const BURST_MS = 520
 const ZOOM_MS = 900
 /** 열화상을 다시 계산하는 간격 */
 const THERMAL_REFRESH_MS = 120
+/** 이만큼 화면을 그리지 못했으면(다른 탭을 보는 중 등) 그 사이의 일은 연출 없이 결과만 반영한다 */
+const STALLED_MS = 500
+/** 같은 플레이어의 이동이 이보다 촘촘히 오면 밀린 이벤트다. 가장 짧은 이동 연출(86ms)보다 짧게 둔다. */
+const BACKLOG_MS = 60
 
 interface PlayerView {
   root: Container
@@ -117,6 +121,8 @@ export class GameScene {
   private scale = 1
   private viewRadius = 10
   private time = 0
+  /** 마지막으로 화면을 그린 때(performance.now 기준) */
+  private drawnAt = 0
   private selected: Point | null = null
   private myId: string | null = null
   private myCell: Point = { x: 0, y: 0 }
@@ -389,6 +395,7 @@ export class GameScene {
 
   /** 블록이 색 칸에 들어간 자리에서 그 색 빛이 한 번 퍼진다. */
   playGoal(at: Point, colorIndex: number) {
+    if (this.stalled) return
     this.burst(at, colorOf(Palette.blocks, colorIndex))
   }
 
@@ -462,6 +469,7 @@ export class GameScene {
     const moved = this.playerViews.get(id)
     if (!moved) return
     this.endJump(moved)
+    if (this.stalled) return
     moved.jump = new XRayJumpView(from, to, this.time, TILE, moved.atom)
     this.playerLayer.addChild(moved.jump.root)
     this.drawJump(moved, this.time)
@@ -638,11 +646,18 @@ export class GameScene {
       done()
       return
     }
-    view.anim?.done()
+    if (view.anim) {
+      if (this.time - view.anim.start < BACKLOG_MS) this.dropTrail(view.anim)
+      view.anim.done()
+      view.anim = undefined
+    }
     this.endJump(view)
     const cells = Math.abs(to.x - from.x) + Math.abs(to.y - from.y)
-    if (cells === 0) {
-      view.anim = undefined
+    if (cells === 0 || this.stalled) {
+      view.x = to.x
+      view.y = to.y
+      const player = this.store.players.get(id)
+      if (player) view.atom.setElement(player.element, this.time)
       done()
       return
     }
@@ -656,6 +671,22 @@ export class GameScene {
     const glow = new GlowTrail(from, to, TILE, blocked, this.store.players.get(id)?.look.trail === 1)
     this.trailLayer.addChild(glow.root)
     this.trails.push({ glow, view, anim: view.anim })
+  }
+
+  private dropTrail(anim: PlayerView['anim']) {
+    this.trails = this.trails.filter((trail) => {
+      if (trail.anim !== anim) return true
+      trail.glow.destroy()
+      return false
+    })
+  }
+
+  /**
+   * 화면이 멈춰 있는지. 다른 탭을 보는 동안에도 이벤트는 계속 오는데, 그때 연출을 만들어 두면
+   * 돌아온 순간 한꺼번에 재생되어 렉이 걸린다.
+   */
+  private get stalled(): boolean {
+    return document.hidden || performance.now() - this.drawnAt > STALLED_MS
   }
 
   // ---------------------------------------------------------------- 선택·좌표
@@ -685,6 +716,7 @@ export class GameScene {
   }
 
   private tick(deltaMS: number) {
+    this.drawnAt = performance.now()
     this.time += deltaMS
     const t = this.time
 
