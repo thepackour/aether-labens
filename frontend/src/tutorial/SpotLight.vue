@@ -107,16 +107,18 @@ watch(
   position: absolute;
   top: 0;
   left: 0;
-  border: 1.5px solid var(--neon);
+  border: 1.5px solid #e9a8ff;
   animation: glow 1.6s ease-in-out infinite;
 }
 @keyframes glow {
   0%,
   100% {
-    box-shadow: 0 0 6px rgba(62, 240, 255, 0.35);
+    border-color: #c9a2ff;
+    box-shadow: 0 0 8px rgba(190, 140, 255, 0.5);
   }
   50% {
-    box-shadow: 0 0 20px rgba(62, 240, 255, 0.85);
+    border-color: #ff9fe6;
+    box-shadow: 0 0 22px rgba(255, 130, 225, 0.95);
   }
 }
 .label {

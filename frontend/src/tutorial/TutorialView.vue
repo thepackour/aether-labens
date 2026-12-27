@@ -244,6 +244,8 @@ onBeforeUnmount(() => {
   stroke-width: 2;
   stroke-linejoin: miter;
   stroke-linecap: round;
+  /* 벽도 흰 선이라 빛이 번지게 해서 구분한다 */
+  filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px #fff) drop-shadow(0 0 18px rgba(255, 255, 255, 0.6));
 }
 .callout-text {
   position: absolute;
@@ -256,6 +258,9 @@ onBeforeUnmount(() => {
 .callout-text > * {
   display: block;
   text-align: inherit;
+  text-shadow:
+    var(--float-shadow),
+    0 0 14px rgba(255, 255, 255, 0.75);
 }
 @media (prefers-reduced-motion: reduce) {
   .callout {
