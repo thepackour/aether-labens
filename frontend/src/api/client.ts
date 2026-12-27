@@ -49,6 +49,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (await res.json()) as T
 }
 
+/** 상점 창이 쓰는 요청. 튜토리얼은 서버 대신 자기 상점을 끼운다. */
+export type ShopApi = Pick<typeof api, 'shop' | 'buy' | 'fuse'>
+
 export const api = {
   world: () => request<WorldInfo>('GET', '/api/world'),
   chunk: (cx: number, cy: number) => request<ChunkData>('GET', `/api/world/chunks/${cx}/${cy}`),

@@ -18,6 +18,23 @@ import { ZoneView } from './ZoneView'
 /** 월드 좌표 1칸 = 32px. 화면 배율은 scale 로 맞춘다. */
 export const TILE = 32
 
+export interface CameraFrame {
+  /** 맵 원점의 화면 위치와 한 칸의 화면 크기 */
+  x: number
+  y: number
+  cell: number
+  width: number
+  height: number
+  /** 화면 가운데의 칸(소수) */
+  center: Point
+}
+
+/** 별과 맵 사이에 끼우는 배경 */
+export interface Backdrop {
+  readonly root: Container
+  update(time: number, camera: CameraFrame): void
+}
+
 interface ChunkView {
   container: Container
   /** 벽 네온 선. 무지개 그라데이션 필터를 한꺼번에 받으려고 따로 둔다. */
@@ -85,6 +102,7 @@ export class GameScene {
   private stars!: Starfield
   /** 맵 앞뒤의 장식 블록 */
   private parallax!: ParallaxView
+  private backdrop: Backdrop | null = null
   private world = new Container()
   private chunkLayer = new Container()
   private wallLineLayer = new Container()
@@ -632,7 +650,7 @@ export class GameScene {
   /**
    * 서버가 계산한 결과대로 미끄러지는 연출. 출발 칸부터 도착 칸까지 빛 이펙트가 남는다.
    */
-  animateMove(id: string, from: Point, to: Point, done: () => void = () => {}) {
+  animateMove(id: string, from: Point, to: Point, done: () => void = () => {}, durationMs?: number) {
     const view = this.playerViews.get(id)
     if (!view) {
       done()
@@ -648,7 +666,7 @@ export class GameScene {
     }
     view.x = from.x
     view.y = from.y
-    view.anim = { from, to, start: this.time, duration: Math.min(70 + cells * 16, 260), done }
+    view.anim = { from, to, start: this.time, duration: durationMs ?? Math.min(70 + cells * 16, 260), done }
     const blocked = (x: number, y: number) => {
       const c = this.store.getCell(x, y)
       return c === undefined || isSolid(c)
@@ -669,6 +687,22 @@ export class GameScene {
       x: Math.floor((sx - this.world.x) / this.scale / TILE),
       y: Math.floor((sy - this.world.y) / this.scale / TILE),
     }
+  }
+
+  /** 칸의 화면 위치(왼쪽 위)와 크기. 맵 위에 안내 글자를 띄울 때 쓴다. */
+  cellOnScreen(p: Point): { x: number; y: number; size: number } {
+    const size = TILE * this.scale
+    return { x: this.world.x + p.x * size, y: this.world.y + p.y * size, size }
+  }
+
+  setBackdrop(backdrop: Backdrop) {
+    this.backdrop = backdrop
+    this.app.stage.addChildAt(backdrop.root, this.app.stage.getChildIndex(this.world))
+  }
+
+  /** 막혀 있던 칸이 열린 자리에서 빛이 퍼진다. */
+  playOpen(at: Point) {
+    this.burst(at, 0xffffff)
   }
 
   // ---------------------------------------------------------------- 내부
@@ -740,6 +774,7 @@ export class GameScene {
       this.world.position.set(width / 2 - camX * this.scale, height / 2 - camY * this.scale)
       this.stars.update(camX, camY, this.scale, width, height)
       this.parallax.update(camX, camY, this.scale, width, height)
+      this.backdrop?.update(t, { x: this.world.x, y: this.world.y, cell: TILE * this.scale, width, height, center })
       for (const [key, flare] of this.flares) {
         const [x, y] = key.split(',').map(Number)
         flare.update(t, (x + 0.5) * TILE, (y + 0.5) * TILE, camX, camY)

@@ -25,7 +25,7 @@ const label = computed(() => (props.expansion.joined ? '이번 확장에 보탬'
 </script>
 
 <template>
-  <article class="dark" :class="{ bought }" :style="{ '--c': info.color }">
+  <article class="dark" data-guide="item-darkenergy" :class="{ bought }" :style="{ '--c': info.color }">
     <svg
       class="map"
       :viewBox="viewBox"
