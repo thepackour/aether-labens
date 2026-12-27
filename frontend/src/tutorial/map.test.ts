@@ -5,7 +5,7 @@ import { ChunkStore, pointKey } from '../game/ChunkStore'
 import { slidePlayer, STEP } from '../game/slide'
 import { canReachGoal } from './blockPath'
 import { CHUNK_SIZE, parseMap, TUTORIAL_MAP } from './map'
-import { DARK_ENERGY_PRICE } from './shop'
+import { DARK_ENERGY_PRICE, FUSION_COST } from './shop'
 
 const DIRECTIONS = Object.keys(STEP) as Direction[]
 const map = parseMap(TUTORIAL_MAP)
@@ -49,6 +49,11 @@ describe('튜토리얼 맵', () => {
   it('금 간 블록까지 가서 부술 수 있다', () => {
     const { hits } = explore(load([]), map.start)
     expect(cracked.some((c) => hits.has(pointKey(c.x, c.y)))).toBe(true)
+  })
+
+  it('첫 구역의 결정으로 핵융합에 필요한 입자를 모두 살 수 있다', () => {
+    const { passed } = explore(load([]), map.start)
+    expect(find(/\./).filter((c) => passed.has(pointKey(c.x, c.y))).length).toBeGreaterThanOrEqual(FUSION_COST)
   })
 
   it('색상 블록을 같은 색 칸에 넣을 수 있다', () => {
