@@ -8,14 +8,13 @@ import type { CategoryId } from '../shop/items'
 import GuideText from './GuideText.vue'
 import SpotLight from './SpotLight.vue'
 import { currentStep, NOTHING_DONE, stepText, type Progress, type Step } from './steps'
-import { TutorialGame } from './TutorialGame'
+import { EXIT_MS, TutorialGame } from './TutorialGame'
 
 const props = defineProps<{ player: MyPlayer | null }>()
 const emit = defineEmits<{ done: [] }>()
 
 /** 모금함이 3/3 으로 차는 것을 보여 준 다음 상점을 닫는다 */
 const EXPAND_PAUSE_MS = 1100
-const LEAVE_MS = 900
 
 const host = ref<HTMLElement | null>(null)
 const hint = ref<HTMLElement | null>(null)
@@ -35,7 +34,7 @@ const game = new TutorialGame(props.player, {
   progress: (p) => (progress.value = p),
   exit: () => {
     leaving.value = true
-    timer = window.setTimeout(() => emit('done'), LEAVE_MS)
+    timer = window.setTimeout(() => emit('done'), EXIT_MS)
   },
 })
 
@@ -188,7 +187,7 @@ onBeforeUnmount(() => {
   background: var(--bg);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.9s ease-in;
+  transition: opacity 1s 2.1s ease-in;
 }
 .fade.on {
   opacity: 1;

@@ -6,8 +6,9 @@ import type { HudState } from '../game/GameController'
 import { GameScene } from '../game/GameScene'
 import { bindInput } from '../game/input'
 import { DEFAULT_LOOK } from '../game/look'
-import { slideBlock, slidePlayer } from '../game/slide'
+import { slideBlock, slidePlayer, STEP } from '../game/slide'
 import { canReachGoal } from './blockPath'
+import { FluxLines } from './FluxLines'
 import { CHUNK_SIZE, EXIT_CELLS, parseMap, TUTORIAL_MAP } from './map'
 import { DARK_ENERGY_PRICE, FUSION_COST, TutorialShop } from './shop'
 import { NOTHING_DONE, type Progress } from './steps'
@@ -19,7 +20,9 @@ const EMPTY = makeCell(CellType.EMPTY, 0)
 const SCORE_PAUSE_MS = 900
 const RESET_PAUSE_MS = 700
 /** 이 거리 안에 들어오면 안내를 띄운다 */
-const NEAR_CELLS = 4
+const NEAR_CELLS = 3
+/** 벽 없는 공간을 끝없이 미끄러지는 시간 */
+export const EXIT_MS = 3200
 
 /** 서버 없이 브라우저 안에서만 도는 튜토리얼 한 판. 그리기와 입력은 본 게임 것을 그대로 쓴다. */
 export class TutorialGame {
@@ -83,8 +86,8 @@ export class TutorialGame {
       { get: () => this.me, set: (me) => this.setMe(me) },
       {
         fused: () => {
-          this.open(this.map.gate)
           this.done('fused')
+          this.checkGathered() // 색상 블록을 치우고 미리 모아 뒀을 수 있다
         },
         expanded: () => this.done('expanded'),
       },
@@ -134,17 +137,15 @@ export class TutorialGame {
 
   /** 맨 오른쪽 벽을 없애고 그 너머를 벽 없는 공간으로 연다. */
   openEast() {
-    const cleared: Point[] = []
-    for (const { cx, cy } of this.map.chunks) {
-      for (let i = 0; i < CHUNK_SIZE * CHUNK_SIZE; i++) {
-        const p = { x: cx * CHUNK_SIZE + (i % CHUNK_SIZE), y: cy * CHUNK_SIZE + Math.floor(i / CHUNK_SIZE) }
-        if (p.x < this.map.width - 1) continue
-        this.store.setCell(p.x, p.y, EMPTY)
-        if (p.x === this.map.width - 1 && p.y < TUTORIAL_MAP.length) cleared.push(p)
-      }
+    // 마지막 청크에서 맵 밖으로 남는 열도 비운다
+    for (let y = 0; y < CHUNK_SIZE; y++) {
+      for (let x = this.map.width; x < this.map.chunks.length * CHUNK_SIZE; x++) this.store.setCell(x, y, EMPTY)
     }
-    for (const { cx, cy } of this.map.chunks) this.scene.renderChunk(cx, cy)
-    for (const p of cleared) this.scene.playOpen(p)
+    for (const chunk of this.map.space) this.store.putChunk(chunk)
+    for (const p of this.map.east) this.store.setCell(p.x, p.y, EMPTY)
+    for (const { cx, cy } of this.store.chunks.values()) this.scene.renderChunk(cx, cy)
+    for (const p of this.map.east) this.scene.playOpen(p)
+    this.scene.setBackdrop(new FluxLines(this.map.width))
   }
 
   /** 가까이 있는 안내할 것. 없으면 null */
@@ -206,7 +207,7 @@ export class TutorialGame {
       this.on.exit()
       const out = { x: this.map.width + EXIT_CELLS, y: to.y }
       this.setMe({ ...this.me, ...out })
-      this.scene.animateMove(this.me.id, from, out)
+      this.scene.animateMove(this.me.id, from, out, undefined, EXIT_MS)
       return
     }
     const collected = passed.filter((p) => this.store.hasCrystal(p.x, p.y))
@@ -220,6 +221,10 @@ export class TutorialGame {
     this.done('moved')
     if (collected.length) this.done('collected')
     if (broken) this.done('cracked')
+    this.checkGathered()
+  }
+
+  private checkGathered() {
     if (this.progress.fused && this.me.crystals >= DARK_ENERGY_PRICE) this.done('gathered')
   }
 
@@ -250,11 +255,13 @@ export class TutorialGame {
       return
     }
     this.setCell(at, cell)
+    const [dx, dy] = STEP[direction]
+    if (this.hit({ x: at.x + dx, y: at.y + dy })) this.done('cracked')
     this.select(at)
     if (canReachGoal(this.store, at)) return
     // 어떻게 밀어도 색 칸에 못 넣는 자리에 갇혔으면 처음 자리로 되돌린다
     await new Promise<void>((resolve) => this.later(RESET_PAUSE_MS, resolve))
-    const home = this.blockHome(cell)
+    const home = this.blockHome()
     this.setCell(at, EMPTY)
     this.setCell(home, cell)
     this.select(null)
@@ -262,11 +269,9 @@ export class TutorialGame {
   }
 
   /** 색상 블록의 처음 자리. 플레이어가 거기 서 있으면 왼쪽 칸. */
-  private blockHome(cell: number): Point {
-    const symbol = 'abcdef'[cellValue(cell)]
-    const y = TUTORIAL_MAP.findIndex((row) => row.includes(symbol))
-    const home = { x: TUTORIAL_MAP[y].indexOf(symbol), y }
-    return home.x === this.me.x && home.y === this.me.y ? { x: home.x - 1, y } : home
+  private blockHome(): Point {
+    const { x, y } = this.map.block
+    return x === this.me.x && y === this.me.y ? { x: x - 1, y } : { x, y }
   }
 
   private onTap(sx: number, sy: number) {
@@ -283,13 +288,6 @@ export class TutorialGame {
     if (this.stopped || this.progress[what]) return
     this.progress = { ...this.progress, [what]: true }
     this.on.progress(this.progress)
-  }
-
-  private open(cells: Point[]) {
-    for (const p of cells) {
-      this.setCell(p, EMPTY)
-      this.scene.playOpen(p)
-    }
   }
 
   private setCell(p: Point, cell: number) {

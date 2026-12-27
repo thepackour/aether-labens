@@ -5,13 +5,13 @@ import { ChunkStore, pointKey } from '../game/ChunkStore'
 import { slidePlayer, STEP } from '../game/slide'
 import { canReachGoal } from './blockPath'
 import { CHUNK_SIZE, parseMap, TUTORIAL_MAP } from './map'
-import { DARK_ENERGY_PRICE, FUSION_COST } from './shop'
+import { DARK_ENERGY_PRICE } from './shop'
 
 const DIRECTIONS = Object.keys(STEP) as Direction[]
 const map = parseMap(TUTORIAL_MAP)
 const find = (pattern: RegExp): Point[] =>
   TUTORIAL_MAP.flatMap((row, y) => [...row].flatMap((s, x) => (pattern.test(s) ? [{ x, y }] : [])))
-const cracked = find(/[1-9]/)
+const cracked = find(/2/)
 
 function load(open: Point[]) {
   const store = new ChunkStore(CHUNK_SIZE)
@@ -40,12 +40,10 @@ function explore(store: ChunkStore, start: Point) {
   return { stops: [...stops].map((k) => ({ x: +k.split(',')[0], y: +k.split(',')[1] })), passed, hits }
 }
 
-const crystalsIn = (passed: Set<string>) => find(/\*/).filter((c) => passed.has(pointKey(c.x, c.y))).length
-
 describe('튜토리얼 맵', () => {
   it('줄 길이가 모두 같고 시작 칸이 하나다', () => {
     expect(new Set(TUTORIAL_MAP.map((r) => r.length)).size).toBe(1)
-    expect(find(/S/)).toHaveLength(1)
+    expect(find(/@/)).toHaveLength(1)
   })
 
   it('금 간 블록까지 가서 부술 수 있다', () => {
@@ -53,21 +51,28 @@ describe('튜토리얼 맵', () => {
     expect(cracked.some((c) => hits.has(pointKey(c.x, c.y)))).toBe(true)
   })
 
-  it('색상 블록을 같은 색 칸에 넣을 수 있고, 거기까지 핵융합할 결정이 있다', () => {
-    const store = load(cracked)
-    const [block] = find(/[a-f]/)
+  it('색상 블록을 같은 색 칸에 넣을 수 있다', () => {
+    const store = load([])
+    const [block] = find(/3/)
     expect(canReachGoal(store, block)).toBe(true)
     expect(store.getCell(block.x, block.y)).toBe(makeCell(CellType.COLOR, 0))
-    expect(crystalsIn(explore(store, map.start).passed)).toBeGreaterThanOrEqual(FUSION_COST)
   })
 
-  it('어디에 멈춰 있든 다음 구역의 결정을 모으고 오른쪽 끝까지 갈 수 있다', () => {
-    const open = [...cracked, ...find(/[a-fA-F]/), ...map.gate]
-    const store = load(open)
-    const before = crystalsIn(explore(load([...cracked, ...find(/[a-fA-F]/)]), map.start).passed)
+  it('색상 블록이 막고 있는 동안에는 오른쪽 구역에 들어갈 수 없다', () => {
+    const { stops } = explore(load(cracked), map.start)
+    expect(Math.max(...stops.map((p) => p.x))).toBeLessThan(map.block.x + 1)
+  })
+
+  it.each([[cracked.slice(0, 1)], [cracked.slice(1)], [cracked]])('어디에 멈춰 있든 결정을 모으고 오른쪽 끝까지 갈 수 있다', (broken) => {
+    const store = load([...broken, ...find(/[34]/)])
+    const right = find(/\./).filter((c) => c.x > map.block.x)
+    const toEast = new Set(map.east.map((p) => pointKey(p.x, p.y)))
+    // 핵융합에 결정을 다 써도 남은 것으로 암흑 에너지를 살 수 있다
+    expect(right.length).toBeGreaterThanOrEqual(DARK_ENERGY_PRICE)
     for (const stop of explore(store, map.start).stops) {
-      const { passed } = explore(store, stop)
-      expect(crystalsIn(passed) - before, pointKey(stop.x, stop.y)).toBeGreaterThanOrEqual(DARK_ENERGY_PRICE)
+      const { passed, hits } = explore(store, stop)
+      expect(right.filter((c) => !passed.has(pointKey(c.x, c.y))), pointKey(stop.x, stop.y)).toEqual([])
+      expect([...hits].some((key) => toEast.has(key))).toBe(true)
     }
   })
 
