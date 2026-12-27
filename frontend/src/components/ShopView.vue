@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, type ShopApi } from '../api/client'
 import type { MyPlayer, ShopData, ShopOffer } from '../api/types'
 import { CATEGORIES, ITEMS, type CategoryId, type ItemInfo } from '../shop/items'
 import ConsolePanel from './ConsolePanel.vue'
@@ -9,11 +9,14 @@ import EnergyWave from './EnergyWave.vue'
 import FusionPanel from './FusionPanel.vue'
 
 /** mapChunks: 상점을 보는 동안 맵이 넓어지면 가격과 모금함을 다시 받는다 */
-const props = defineProps<{ start: CategoryId; mapChunks: number }>()
-const emit = defineEmits<{ close: []; link: []; bought: [me: MyPlayer]; fused: [me: MyPlayer] }>()
+const props = defineProps<{ start: CategoryId; mapChunks: number; source?: ShopApi }>()
+const emit = defineEmits<{ close: []; link: []; bought: [me: MyPlayer]; fused: [me: MyPlayer]; category: [id: CategoryId] }>()
+
+const source = props.source ?? api
 
 const shop = shallowRef<ShopData | null>(null)
 const category = ref<CategoryId>(props.start)
+watch(category, (id) => emit('category', id))
 const buying = ref<string | null>(null)
 /** 방금 산 상품. 카드가 한 번 빛난다. */
 const justBought = ref<string | null>(null)
@@ -46,7 +49,7 @@ function blocked(o: ShopOffer): string | null {
 async function load() {
   error.value = null
   try {
-    shop.value = await api.shop()
+    shop.value = await source.shop()
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '서버에 연결할 수 없습니다.'
   }
@@ -58,7 +61,7 @@ async function buy(id: string) {
   error.value = null
   justBought.value = null
   try {
-    shop.value = await api.buy(id)
+    shop.value = await source.buy(id)
     justBought.value = id
     emit('bought', shop.value.me)
   } catch (e) {
@@ -73,7 +76,7 @@ async function fuse() {
   buying.value = 'fusion'
   error.value = null
   try {
-    emit('fused', (await api.fuse()).me)
+    emit('fused', (await source.fuse()).me)
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '서버에 연결할 수 없습니다.'
   } finally {
@@ -97,6 +100,7 @@ watch(() => props.mapChunks, load)
         v-for="c in CATEGORIES"
         :key="c.id"
         role="tab"
+        :data-guide="`tab-${c.id}`"
         :aria-selected="category === c.id"
         :class="{ on: category === c.id }"
         @click="category = c.id"
@@ -123,6 +127,7 @@ watch(() => props.mapChunks, load)
         v-for="{ info, offer } in cards"
         v-else
         :key="info.id"
+        :data-guide="`item-${info.id}`"
         class="card"
         :class="{ locked: offer && !offer.onSale, bought: justBought === info.id }"
         :style="{ '--c': info.color }"

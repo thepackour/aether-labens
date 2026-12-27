@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { atomOf } from '../game/atom'
 import type { HudState } from '../game/GameController'
 
-const props = defineProps<{ state: HudState; canSave: boolean }>()
+/** guide: 튜토리얼에서는 배우는 것만 남기고, 상점 버튼도 배울 때만 보여 준다 */
+const props = defineProps<{ state: HudState; canSave: boolean; guide?: { shop: boolean } }>()
 defineEmits<{ leave: []; save: []; shop: []; customize: []; achievements: []; fusion: [] }>()
 
 const score = computed(() => props.state.me?.score ?? 0)
@@ -47,7 +48,7 @@ const connectionLabel = computed(
         >
           <span :style="{ width: `${progress}%` }" />
         </span>
-        <button v-if="canFuse" class="fuse" @click="$emit('fusion')">핵융합</button>
+        <button v-if="canFuse && !guide" class="fuse" @click="$emit('fusion')">핵융합</button>
       </div>
       <div class="item crystals" title="에테르 결정">
         <span class="diamond" role="img" aria-label="에테르 결정" />
@@ -58,9 +59,13 @@ const connectionLabel = computed(
         <b>{{ state.me?.colorMovesLeft ?? '-' }}</b>
         <span class="muted">/ {{ state.me?.colorMovesMax ?? '-' }}</span>
       </div>
-      <div class="item muted">주변 {{ state.nearbyPlayers }}명</div>
-      <div class="item connection" :class="state.connection">{{ connectionLabel }}</div>
-      <div class="actions">
+      <div v-if="!guide" class="item muted">주변 {{ state.nearbyPlayers }}명</div>
+      <div v-if="!guide" class="item connection" :class="state.connection">{{ connectionLabel }}</div>
+      <div v-if="guide" class="actions">
+        <button v-if="guide.shop" class="shop" data-guide="shop" @click="$emit('shop')">상점</button>
+        <button @click="$emit('leave')">건너뛰기</button>
+      </div>
+      <div v-else class="actions">
         <button v-if="state.me" class="shop" @click="$emit('shop')">상점</button>
         <button v-if="state.me" class="customize" @click="$emit('customize')">꾸미기</button>
         <button v-if="state.me" class="achievements" @click="$emit('achievements')">업적</button>

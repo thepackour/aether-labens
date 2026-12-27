@@ -671,6 +671,17 @@ export class GameScene {
     }
   }
 
+  /** 칸의 화면 위치(왼쪽 위)와 크기. 맵 위에 안내 글자를 띄울 때 쓴다. */
+  cellOnScreen(p: Point): { x: number; y: number; size: number } {
+    const size = TILE * this.scale
+    return { x: this.world.x + p.x * size, y: this.world.y + p.y * size, size }
+  }
+
+  /** 막혀 있던 칸이 열린 자리에서 빛이 퍼진다. */
+  playOpen(at: Point) {
+    this.burst(at, 0xffffff)
+  }
+
   // ---------------------------------------------------------------- 내부
 
   private updateScale() {

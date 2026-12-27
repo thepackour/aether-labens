@@ -22,7 +22,7 @@ const ready = computed(() => needs.value.every((n) => n.have >= n.need))
 </script>
 
 <template>
-  <section v-if="next" class="fusion" aria-label="핵융합">
+  <section v-if="next" class="fusion" data-guide="fusion" aria-label="핵융합">
     <h3>{{ now.symbol }} <span aria-hidden="true">→</span> {{ next.symbol }}<small>{{ next.name }}</small></h3>
     <dl>
       <div v-for="n in needs" :key="n.name" :class="{ met: n.have >= n.need }">
@@ -30,7 +30,7 @@ const ready = computed(() => needs.value.every((n) => n.have >= n.need))
         <dd><template v-if="n.need">{{ Math.min(n.have, n.need).toLocaleString() }} / {{ n.need.toLocaleString() }}</template><template v-else>필요 없음</template></dd>
       </div>
     </dl>
-    <button :disabled="!ready || busy" @click="$emit('fuse')">핵융합</button>
+    <button data-guide="fuse" :disabled="!ready || busy" @click="$emit('fuse')">핵융합</button>
   </section>
   <section v-else class="fusion"><h3>{{ now.symbol }}<small>마지막 원소</small></h3></section>
 </template>
