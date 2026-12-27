@@ -5,6 +5,10 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # 빌드할 때 미리 압축해 둔 .gz 파일을 보낸다(Dockerfile). 요청마다 압축하지 않아 CPU 를 쓰지 않는다
+    gzip_static on;
+    gzip_vary on;
+
     # SSE: 버퍼링을 끄고 오래 열어 둔다
     location /api/stream {
         proxy_pass ${BACKEND_URL};

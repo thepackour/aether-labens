@@ -2,7 +2,8 @@ import { api } from '../api/client'
 import { GameStream } from '../api/stream'
 import type { Point, WorldInfo, ZoneCollectedEvent, ZoneEventState } from '../api/types'
 import { ChunkStore, chunkKey, pointKey } from './ChunkStore'
-import { GameScene } from './GameScene'
+import type { Application } from 'pixi.js'
+import { GameScene, openApp } from './GameScene'
 import { Wander } from './wander'
 import { applyWorldEvent } from './worldEvents'
 import { toZoneEvent } from './zoneEvent'
@@ -20,6 +21,12 @@ export class Spectator {
   private world: WorldInfo | null = null
   private store!: ChunkStore
   private scene: GameScene | null = null
+  /** 맵 정보를 기다리는 동안 미리 여는 화면. 장면이 넘겨받으면 null */
+  private app: Promise<Application> | null = null
+  private sceneOpened = () => {}
+  private readonly opened = new Promise<void>((resolve) => (this.sceneOpened = resolve))
+  /** 맵을 처음 받는 동안 온 이벤트. 맵을 다 받은 다음 차례로 반영한다. 다 받았으면 null */
+  private waiting: [type: string, id: number, data: unknown][] | null = null
   private wander: Wander | null = null
   /** 가장 최근에 움직인 플레이어의 자리 */
   private crowd: Point | null = null
@@ -43,6 +50,8 @@ export class Spectator {
   ) {}
 
   start() {
+    this.app = openApp(this.host)
+    this.app.catch(() => {}) // openScene 에서 처리한다
     void this.check()
   }
 
@@ -50,6 +59,8 @@ export class Spectator {
     this.stopped = true
     window.clearTimeout(this.timer)
     this.disconnect()
+    // 장면을 만들기 전이면 미리 열던 화면만 닫는다
+    if (!this.world) this.app?.then((app) => app.destroy(true)).catch(() => {})
     this.scene?.destroy()
     this.scene = null
   }
@@ -64,8 +75,11 @@ export class Spectator {
     window.clearTimeout(this.timer)
     try {
       if (!document.hidden) {
-        this.crowd = (await api.featured()).player
-        if (!this.stopped && !this.stream && !this.next) await this.enter()
+        // 처음 화면을 여는 중이면 그 연결을 기다린다
+        const connected = this.stream || this.next || (this.world && !this.scene)
+        const [{ player }, world] = await Promise.all([api.featured(), connected ? null : api.world()])
+        this.crowd = player
+        if (!this.stopped && world) await this.enter(world)
       }
     } catch {
       // 배경일 뿐이라 알리지 않고 다음에 다시 해 본다
@@ -74,45 +88,34 @@ export class Spectator {
   }
 
   /** 맵을 처음부터 받는다. 떠돌던 자리가 있으면 거기서 이어 간다. */
-  private async enter() {
+  private async enter(world: WorldInfo) {
     const visit = ++this.visit
-    const world = await api.world()
-    if (this.stopped || visit !== this.visit) return
-    if (this.scene) {
+    const { scene } = this
+    if (scene) {
       this.onVisible(false)
       await new Promise((resolve) => window.setTimeout(resolve, FADE_MS))
       if (this.stopped || visit !== this.visit) return
-      for (const { cx, cy } of [...this.store.chunks.values()]) this.scene.removeChunkView(cx, cy)
+      for (const { cx, cy } of [...this.store.chunks.values()]) scene.removeChunkView(cx, cy)
       this.store.clear()
       this.store.eventCrystals.clear()
-      this.scene.setZone(null, false)
-      this.scene.syncPlayers()
+      scene.setZone(null, false)
+      scene.syncPlayers()
     } else {
       this.store = new ChunkStore(world.chunkSize)
-      const scene = new GameScene(this.store)
-      try {
-        await scene.init(this.host)
-      } catch {
-        this.stop() // WebGL 을 못 쓰는 기기다. 배경 없이 둔다
-        return
-      }
-      if (this.stopped || visit !== this.visit) {
-        scene.destroy()
-        return
-      }
-      this.scene = scene
-      scene.setFocus(this.focus)
     }
     this.world = world
-    this.scene.setViewRadius(world.viewRadius)
     this.loading.clear()
     this.zoneEventId = 0
+    this.waiting = []
 
     const [width, height] = [world.widthChunks * world.chunkSize, world.heightChunks * world.chunkSize]
     const from = this.wander?.at ?? this.crowd ?? { x: width / 2, y: height / 2 }
     const wander = new Wander(from, width, height, () => this.crowd)
     this.wander = wander
-    this.scene.spectate((ms) => {
+    this.subscribe() // 화면이 열리는 동안 맵과 이벤트를 함께 받는다
+    if (!scene && !(await this.openScene())) return
+    this.scene!.setViewRadius(world.viewRadius)
+    this.scene!.spectate((ms) => {
       if (this.still) return wander.at
       const at = wander.step(ms)
       if (this.stream && this.chunk !== chunkKey(...this.store.chunkOf(at.x, at.y))) {
@@ -120,7 +123,26 @@ export class Spectator {
       }
       return at
     })
-    this.subscribe()
+  }
+
+  /** @return 화면을 열었으면 true */
+  private async openScene(): Promise<boolean> {
+    const scene = new GameScene(this.store)
+    try {
+      await scene.init(this.host, this.app!)
+    } catch {
+      this.stop() // WebGL 을 못 쓰는 기기다. 배경 없이 둔다
+      return false
+    }
+    this.app = null
+    if (this.stopped) {
+      scene.destroy()
+      return false
+    }
+    this.scene = scene
+    scene.setFocus(this.focus)
+    this.sceneOpened()
+    return true
   }
 
   /**
@@ -157,12 +179,17 @@ export class Spectator {
   }
 
   private onEvent(type: string, id: number, data: unknown) {
+    if (type === 'hello') {
+      void this.reveal()
+      return
+    }
+    if (this.waiting) {
+      this.waiting.push([type, id, data])
+      return
+    }
     const { scene } = this
     if (!scene) return
     switch (type) {
-      case 'hello':
-        void this.reveal()
-        return
       case 'resync':
       case 'world-expanded':
         // 받아 둔 맵이 낡았다
@@ -183,20 +210,24 @@ export class Spectator {
   private async reveal() {
     const { visit } = this
     await Promise.all([this.loadChunks(), this.loadZone()])
-    if (!this.stopped && visit === this.visit) this.onVisible(true)
+    if (this.stopped || visit !== this.visit) return
+    const waiting = this.waiting ?? []
+    this.waiting = null
+    for (const event of waiting) this.onEvent(...event)
+    this.onVisible(true)
   }
 
   /** 카메라 주변 3x3 청크를 받아 두고, 멀어진 청크와 플레이어는 버린다. */
   private async loadChunks() {
-    const { world, scene, store, visit } = this
-    if (!world || !scene) return
+    const { world, store, visit } = this
+    if (!world) return
     const [mx, my] = store.chunkOf(this.wander!.at.x, this.wander!.at.y)
     const far = (cx: number, cy: number) => Math.abs(cx - mx) > 1 || Math.abs(cy - my) > 1
     // 이벤트가 오지 않는 청크는 낡아 가므로 다시 다가갈 때 새로 받는다
     for (const { cx, cy } of [...store.chunks.values()]) {
       if (!far(cx, cy)) continue
       store.removeChunk(cx, cy)
-      scene.removeChunkView(cx, cy)
+      this.scene?.removeChunkView(cx, cy)
     }
     for (const p of [...store.players.values()]) {
       if (far(...store.chunkOf(p.x, p.y))) store.players.delete(p.id)
@@ -210,10 +241,11 @@ export class Spectator {
         loads.push(
           api
             .chunk(cx, cy)
-            .then((data) => {
+            .then(async (data) => {
+              await this.opened
               if (this.stopped || visit !== this.visit) return
               store.putChunk(data)
-              scene.renderChunkAndNeighbors(cx, cy)
+              this.scene?.renderChunkAndNeighbors(cx, cy)
             })
             .finally(() => visit === this.visit && this.loading.delete(key)),
         )
@@ -221,14 +253,15 @@ export class Spectator {
     }
     await Promise.allSettled(loads)
     if (this.stopped || visit !== this.visit) return
-    scene.syncCrystals()
-    scene.syncPlayers()
+    this.scene?.syncCrystals()
+    this.scene?.syncPlayers()
   }
 
   private async loadZone() {
     const { visit } = this
     try {
       const { event, lastEventId } = await api.zoneEvent()
+      await this.opened
       if (!this.stopped && visit === this.visit) this.showZone(event, lastEventId)
     } catch {
       // 다음 zone-event 에서 맞춰진다

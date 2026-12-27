@@ -5,6 +5,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
+# nginx 가 그대로 보낼 압축본을 만들어 둔다(gzip_static)
+RUN find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.html' \) -exec gzip -9 -k {} +
 
 # ---- run ----
 FROM nginx:1.29-alpine
