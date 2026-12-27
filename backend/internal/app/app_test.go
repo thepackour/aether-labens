@@ -312,11 +312,15 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		t.Fatalf("width %d", a.World.WidthChunks())
 	}
 	p.SetFundedAt(12)
+	// 서버는 켜질 때 모자란 색 칸을 아무 데나 채운다. 새 구역이 그때 바뀌지 않게 미리 채워 둔다
+	if err := a.Movement.EnsureGoals(); err != nil {
+		t.Fatal(err)
+	}
 	newChunk := a.World.Chunk(3, 1).Bytes()
 	itemsBefore, achievementsBefore := p.Items(), p.Achievements()
 	crystalsBefore := a.Crystals.Len()
-	pos := p.Position()
-	a.Close() // 종료 전 저장
+	pos, scoreBefore := p.Position(), p.Score() // 첫 이동에서 우연히 업적을 달성하면 7점보다 많다
+	a.Close()                                   // 종료 전 저장
 
 	b, err := New(context.Background(), cfg)
 	if err != nil {
@@ -324,7 +328,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	defer b.Close()
 	q, ok := b.Players.ByID(created.ID)
-	if !ok || q.Position() != pos || q.Name != "저장" || q.Score() != 7 || q.Element() != 2 || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
+	if !ok || q.Position() != pos || q.Name != "저장" || q.Score() != scoreBefore || q.Element() != 2 || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
 		t.Fatalf("restored %+v", q)
 	}
 	if !reflect.DeepEqual(q.Items(), itemsBefore) {
