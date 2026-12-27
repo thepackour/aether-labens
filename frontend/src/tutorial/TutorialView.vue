@@ -5,6 +5,7 @@ import GameHud from '../components/GameHud.vue'
 import ShopView from '../components/ShopView.vue'
 import type { HudState } from '../game/GameController'
 import type { CategoryId } from '../shop/items'
+import { placeCallout, type Side } from './callout'
 import GuideText from './GuideText.vue'
 import SpotLight from './SpotLight.vue'
 import { currentStep, NOTHING_DONE, stepText, type Progress, type Step } from './steps'
@@ -81,38 +82,68 @@ watch(
 
 // ------------------------------------------------------------ 맵 위에 뜨는 안내
 
-const NEAR: Partial<Record<Step, 'crystal' | 'crack' | 'block'>> = { crystal: 'crystal', crack: 'crack', block: 'block' }
+type Kind = 'crystal' | 'crack' | 'block'
+const NEAR: Partial<Record<Step, Kind>> = { crystal: 'crystal', crack: 'crack', block: 'block' }
+/** 안내할 것을 감싸는 테두리의 반지름(칸). 결정은 원, 블록은 사각형으로 감싼다 */
+const RING: Record<Kind, number> = { crystal: 0.42, crack: 0.64, block: 0.64 }
+
+/** 캐릭터 밑에 뜨는 안내 */
 const hintText = ref<string | null>(null)
+/** 맵 위의 것을 테두리와 선으로 가리키는 안내 */
+const calloutText = ref<string | null>(null)
+const callout = ref<HTMLElement | null>(null)
+const ring = ref<SVGRectElement | null>(null)
+const line = ref<SVGPolylineElement | null>(null)
 /** 한번 띄운 안내는 조금 멀어져도 그 단계가 끝날 때까지 둔다 */
 let anchor: { step: Step; at: Point } | null = null
+let side: Side | null = null
 
 function placeHint() {
   frame = requestAnimationFrame(placeHint)
+  const area = host.value
+  if (!hud.value || !area) return
   const now = step.value
+  const screen = { w: area.clientWidth, h: area.clientHeight }
+  // 카메라가 캐릭터에 고정돼 있어 캐릭터는 늘 화면 가운데에 있다
+  const center = { x: screen.w / 2, y: screen.h / 2 }
+
+  hintText.value = now === 'move' || now === 'gather' ? stepText(now, touch, 0) : null
+  const el = hint.value
+  if (hintText.value && el) el.style.transform = `translate(${center.x - el.offsetWidth / 2}px, ${center.y + 26}px)`
+
   const kind = NEAR[now]
-  if (anchor?.step !== now) anchor = null
   if (kind) {
     const at = game.near(kind)
     if (at) anchor = { step: now, at }
+    // 블록을 밀면 새 자리를 따라간다
+    else if (anchor && !game.has(kind, anchor.at)) anchor = kind === 'block' ? withBlock(now) : null
   }
-  const onMe = now === 'move' || now === 'gather'
-  if (!hud.value || (!onMe && !anchor)) {
-    hintText.value = null
+  if (anchor?.step !== now) anchor = null
+  const cell = anchor && game.cellOnScreen(anchor.at)
+  const r = cell && kind ? cell.size * RING[kind] : 0
+  const round = kind === 'crystal'
+  // 선은 원이면 둘레에서, 사각형이면 모서리에서 시작한다
+  const target = cell && { x: cell.x + cell.size / 2, y: cell.y + cell.size / 2, edge: round ? r * Math.SQRT1_2 : r }
+  if (!target || target.x < 0 || target.y < 0 || target.x > screen.w || target.y > screen.h) {
+    calloutText.value = null
+    side = null
     return
   }
-  hintText.value = stepText(now, touch, anchor ? game.hitsLeft(anchor.at) : 0)
-  const el = hint.value
-  const area = host.value
-  if (!el || !area) return
-  const [width, height] = [area.clientWidth, area.clientHeight]
-  const cell = anchor && game.cellOnScreen(anchor.at)
-  // 카메라가 캐릭터에 고정돼 있어 캐릭터는 늘 화면 가운데에 있다
-  const x = cell ? cell.x + cell.size / 2 : width / 2
-  // 캐릭터가 안내할 것보다 아래에 있으면 글자가 캐릭터를 가리지 않게 위에 띄운다
-  const above = cell && cell.y + cell.size < height / 2
-  const y = cell ? (above ? cell.y - el.offsetHeight - 8 : cell.y + cell.size + 8) : height / 2 + 26
-  const clamp = (v: number, max: number) => Math.max(12, Math.min(v, max - 12))
-  el.style.transform = `translate(${clamp(x - el.offsetWidth / 2, width - el.offsetWidth)}px, ${clamp(y, height - el.offsetHeight)}px)`
+  calloutText.value = stepText(now, touch, game.hitsLeft(anchor!.at))
+  const label = callout.value
+  if (!label || !ring.value || !line.value) return
+  const placed = placeCallout(target, { w: label.offsetWidth, h: label.offsetHeight }, screen, { ...center, r: cell.size }, side)
+  side = placed.side
+  label.style.transform = `translate(${placed.label.x}px, ${placed.label.y}px)`
+  label.style.textAlign = side[0] > 0 ? 'left' : 'right'
+  const box = { x: target.x - r, y: target.y - r, width: r * 2, height: r * 2, rx: round ? r : 0 }
+  for (const [name, value] of Object.entries(box)) ring.value.setAttribute(name, `${value}`)
+  line.value.setAttribute('points', placed.line.map((p) => `${p.x},${p.y}`).join(' '))
+}
+
+function withBlock(now: Step) {
+  const at = game.colorBlock()
+  return at && { step: now, at }
 }
 
 onMounted(async () => {
@@ -142,6 +173,14 @@ onBeforeUnmount(() => {
       @leave="emit('done')"
     />
     <div v-show="hintText" ref="hint" class="hint" role="status"><GuideText :text="hintText ?? ''" /></div>
+    <!-- key 가 바뀌면 새로 그려져 깜빡이며 나온다 -->
+    <div v-if="calloutText" :key="step" class="callout">
+      <svg>
+        <rect ref="ring" />
+        <polyline ref="line" />
+      </svg>
+      <div ref="callout" class="callout-text" role="status"><GuideText :text="calloutText" /></div>
+    </div>
     <Transition name="shop">
       <ShopView
         v-if="shop"
@@ -180,6 +219,53 @@ onBeforeUnmount(() => {
   max-width: min(300px, calc(100% - 24px));
   text-align: center;
   pointer-events: none;
+}
+.callout {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: blink-in 0.2s step-end;
+}
+/* 0.1초 켜졌다가 0.1초 꺼지고 다시 켜진다 */
+@keyframes blink-in {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+.callout svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linejoin: miter;
+  stroke-linecap: round;
+  /* 벽도 흰 선이라 빛이 번지게 해서 구분한다 */
+  filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px #fff) drop-shadow(0 0 18px rgba(255, 255, 255, 0.6));
+}
+.callout-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(230px, 37%);
+  text-wrap: balance;
+}
+.callout-text > * {
+  display: block;
+  text-align: inherit;
+  text-shadow:
+    0 0 7px rgba(255, 255, 255, 0.65),
+    0 0 16px rgba(255, 255, 255, 0.55);
+}
+@media (prefers-reduced-motion: reduce) {
+  .callout {
+    animation: none;
+  }
 }
 .fade {
   position: absolute;

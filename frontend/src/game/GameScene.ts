@@ -79,6 +79,11 @@ const STALLED_MS = 500
 /** 같은 플레이어의 이동이 이보다 촘촘히 오면 밀린 이벤트다. 가장 짧은 이동 연출(86ms)보다 짧게 둔다. */
 const BACKLOG_MS = 60
 
+/** 이동한 시간 비율(0~1)을 이동한 거리 비율(0~1)로 바꾼다 */
+type Ease = (k: number) => number
+
+const easeOut: Ease = (k) => 1 - Math.pow(1 - k, 3)
+
 interface PlayerView {
   root: Container
   atom: AtomView
@@ -86,7 +91,7 @@ interface PlayerView {
   /** 화면에 그려지는 위치(칸 단위, 애니메이션 중엔 소수) */
   x: number
   y: number
-  anim?: { from: Point; to: Point; start: number; duration: number; done: () => void }
+  anim?: { from: Point; to: Point; start: number; duration: number; ease: Ease; done: () => void }
   /** X선 순간이동 연출. x, y 는 이미 도착한 칸이다. */
   jump?: XRayJumpView
 }
@@ -658,7 +663,7 @@ export class GameScene {
   /**
    * 서버가 계산한 결과대로 미끄러지는 연출. 출발 칸부터 도착 칸까지 빛 이펙트가 남는다.
    */
-  animateMove(id: string, from: Point, to: Point, done: () => void = () => {}, durationMs?: number) {
+  animateMove(id: string, from: Point, to: Point, done: () => void = () => {}, slow?: { durationMs: number; ease: Ease }) {
     const view = this.playerViews.get(id)
     if (!view) {
       done()
@@ -681,12 +686,12 @@ export class GameScene {
     }
     view.x = from.x
     view.y = from.y
-    view.anim = { from, to, start: this.time, duration: durationMs ?? Math.min(70 + cells * 16, 260), done }
+    view.anim = { from, to, start: this.time, duration: slow?.durationMs ?? Math.min(70 + cells * 16, 260), ease: slow?.ease ?? easeOut, done }
     const blocked = (x: number, y: number) => {
       const c = this.store.getCell(x, y)
       return c === undefined || isSolid(c)
     }
-    const glow = new GlowTrail(from, to, TILE, blocked, this.store.players.get(id)?.look.trail === 1)
+    const glow = new GlowTrail(from, to, TILE, blocked, this.store.players.get(id)?.look.trail === 1, slow === undefined)
     this.trailLayer.addChild(glow.root)
     this.trails.push({ glow, view, anim: view.anim })
   }
@@ -767,7 +772,7 @@ export class GameScene {
       const anim = view.anim
       if (anim) {
         const k = Math.min(1, (t - anim.start) / anim.duration)
-        const e = 1 - Math.pow(1 - k, 3)
+        const e = anim.ease(k)
         view.x = anim.from.x + (anim.to.x - anim.from.x) * e
         view.y = anim.from.y + (anim.to.y - anim.from.y) * e
         if (k >= 1) {
