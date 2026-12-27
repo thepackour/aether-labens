@@ -111,6 +111,8 @@ export class GlowTrail {
     private readonly tile: number,
     private readonly isBlocked: (x: number, y: number) => boolean,
     private readonly sine: boolean,
+    /** 빛이 관성으로 앞으로 흐르는지. 급히 느려지는 이동에서는 빛이 캐릭터를 앞지르므로 끈다 */
+    private readonly inertia = true,
   ) {
     const T = tile
     const cells = Math.abs(to.x - from.x) + Math.abs(to.y - from.y)
@@ -182,7 +184,7 @@ export class GlowTrail {
     if (!this.moving) return
     this.deposit(this.headOf(head))
     this.moving = false
-    this.flow = Math.max(this.flow, 0.9)
+    if (this.inertia) this.flow = Math.max(this.flow, 0.9)
   }
 
   /** @return 계속 그려야 하면 true */
@@ -192,7 +194,7 @@ export class GlowTrail {
     if (this.moving && head) {
       const s = this.headOf(head)
       // 움직이는 속도의 일부가 빛의 관성이 된다
-      if (dt > 0) this.flow = Math.max(this.flow * 0.8, ((s - this.lastHead) / dt) * 0.3)
+      if (this.inertia && dt > 0) this.flow = Math.max(this.flow * 0.8, ((s - this.lastHead) / dt) * 0.3)
       this.deposit(s)
     }
 

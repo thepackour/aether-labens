@@ -9,6 +9,7 @@ import { DEFAULT_LOOK } from '../game/look'
 import { slideBlock, slidePlayer, STEP } from '../game/slide'
 import { canReachGoal } from './blockPath'
 import { FluxLines } from './FluxLines'
+import { exitEase } from './exitEase'
 import { CHUNK_SIZE, EXIT_CELLS, parseMap, TUTORIAL_MAP } from './map'
 import { DARK_ENERGY_PRICE, FUSION_COST, TutorialShop } from './shop'
 import { NOTHING_DONE, type Progress } from './steps'
@@ -207,7 +208,7 @@ export class TutorialGame {
       this.on.exit()
       const out = { x: this.map.width + EXIT_CELLS, y: to.y }
       this.setMe({ ...this.me, ...out })
-      this.scene.animateMove(this.me.id, from, out, undefined, EXIT_MS)
+      this.scene.animateMove(this.me.id, from, out, undefined, { durationMs: EXIT_MS, ease: exitEase })
       return
     }
     const collected = passed.filter((p) => this.store.hasCrystal(p.x, p.y))
