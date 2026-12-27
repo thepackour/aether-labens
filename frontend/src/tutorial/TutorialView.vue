@@ -258,12 +258,9 @@ onBeforeUnmount(() => {
 .callout-text > * {
   display: block;
   text-align: inherit;
-  /* --float-shadow 는 넓게 번지는 어두운 그림자라 흰빛을 덮는다. 글자 둘레만 가늘게 어둡게 하고 그 밖에 빛을 둔다 */
   text-shadow:
-    0 0 2px var(--bg),
-    0 0 2px var(--bg),
-    0 0 7px rgba(255, 255, 255, 0.9),
-    0 0 16px rgba(255, 255, 255, 0.8);
+    0 0 7px rgba(255, 255, 255, 0.65),
+    0 0 16px rgba(255, 255, 255, 0.55);
 }
 @media (prefers-reduced-motion: reduce) {
   .callout {
