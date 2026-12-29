@@ -108,3 +108,18 @@ func TestPointChunkFloors(t *testing.T) {
 		t.Fatal("floorDiv")
 	}
 }
+
+func TestBlockOverGoalKeepsBothColors(t *testing.T) {
+	for goal := range ColorCount {
+		for color := range ColorCount {
+			under := NewCell(Goal, goal)
+			c := under.WithBlock(color)
+			if c.Type() != Color || c.Value() != color || c.WithoutBlock() != under {
+				t.Fatalf("goal %d color %d: %#x", goal, color, byte(c))
+			}
+		}
+	}
+	if c := EmptyCell.WithBlock(4); c != NewCell(Color, 4) || c.WithoutBlock() != EmptyCell {
+		t.Fatalf("%#x", byte(c))
+	}
+}

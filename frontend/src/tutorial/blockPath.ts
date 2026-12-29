@@ -1,5 +1,5 @@
 import type { Direction, Point } from '../api/types'
-import { makeCell } from '../game/cell'
+import { cellValue, withBlock, withoutBlock } from '../game/cell'
 import { ChunkStore, pointKey } from '../game/ChunkStore'
 import { slideBlock, STEP } from '../game/slide'
 
@@ -8,16 +8,17 @@ export function canReachGoal(store: ChunkStore, block: Point): boolean {
   const cell = store.getCell(block.x, block.y)!
   const players = [...store.players]
   store.players.clear()
-  store.setCell(block.x, block.y, makeCell(0, 0))
+  store.setCell(block.x, block.y, withoutBlock(cell))
   const seen = new Set([pointKey(block.x, block.y)])
   const queue = [block]
   let found = false
   while (queue.length && !found) {
     const at = queue.shift()!
     // slideBlock 은 블록이 놓인 칸에서 색을 읽는다
-    store.setCell(at.x, at.y, cell)
+    const under = store.getCell(at.x, at.y)!
+    store.setCell(at.x, at.y, withBlock(under, cellValue(cell)))
     const stops = (Object.keys(STEP) as Direction[]).map((d) => slideBlock(store, at, d))
-    store.setCell(at.x, at.y, makeCell(0, 0))
+    store.setCell(at.x, at.y, under)
     for (const stop of stops) {
       found ||= stop.scores
       const key = pointKey(stop.at.x, stop.at.y)

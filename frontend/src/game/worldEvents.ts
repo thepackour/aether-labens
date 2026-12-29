@@ -44,7 +44,7 @@ export function applyWorldEvent(store: ChunkStore, scene: GameScene, type: strin
       break
     case 'block-moved': {
       const e = data as BlockMovedEvent
-      setCell({ ...e.from, cell: 0 })
+      setCell({ ...e.from, cell: e.left })
       setCell({ ...e.to, cell: e.cell })
       break
     }

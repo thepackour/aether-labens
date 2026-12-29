@@ -147,8 +147,8 @@ func (s *Service) MoveBlockOnScreen(p *player.Player, block world.Point, d Direc
 			return nil
 		}
 
-		s.World.Set(block, world.EmptyCell)
-		s.World.Set(r.End, cell)
+		s.World.Set(block, cell.WithoutBlock())
+		s.World.Set(r.End, s.World.Get(r.End).WithBlock(cell.Value()))
 		for _, other := range s.Players.All() {
 			other.MoveGlow(block, r.End)
 		}
@@ -157,8 +157,9 @@ func (s *Service) MoveBlockOnScreen(p *player.Player, block world.Point, d Direc
 			By   string      `json:"by"`
 			From world.Point `json:"from"`
 			To   world.Point `json:"to"`
-			Cell int         `json:"cell"`
-		}{p.ID, block, r.End, int(cell)}, block, r.End).ID
+			Cell int         `json:"cell"` // 도착한 칸
+			Left int         `json:"left"` // 블록이 떠난 칸
+		}{p.ID, block, r.End, changed[1].Cell, changed[0].Cell}, block, r.End).ID
 		changed = append(changed, s.applyHit(r.Hit)...)
 
 		out = MoveResponse{From: block, To: r.End, Collected: []world.Point{}, ChangedCells: changed,

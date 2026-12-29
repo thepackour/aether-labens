@@ -221,16 +221,42 @@ func TestBlockIntoSameColorGoalScores(t *testing.T) {
 	}
 }
 
-func TestBlockStopsBeforeOtherColorGoal(t *testing.T) {
+func TestBlockPassesOtherColorGoal(t *testing.T) {
 	f := newFixture(t)
 	f.w.Set(pt(42, 42), world.NewCell(world.Color, 3))
-	f.w.Set(pt(42, 45), world.NewCell(world.Goal, 2))
+	f.w.Set(pt(42, 44), world.NewCell(world.Goal, 2))
+	f.w.Set(pt(42, 46), world.NewCell(world.Goal, 3))
 	r, err := f.svc.MoveBlock(f.me, pt(42, 42), down)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.To != pt(42, 44) || r.Scored != 0 || r.Me.Score != 0 || f.w.TypeAt(pt(42, 45)) != world.Goal {
+	if r.To != pt(42, 46) || r.Scored != 1 || f.w.Get(pt(42, 44)) != world.NewCell(world.Goal, 2) {
 		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestBlockRestsOnOtherColorGoalAndLeavesItBehind(t *testing.T) {
+	f := newFixture(t)
+	goal := world.NewCell(world.Goal, 2)
+	f.w.Set(pt(42, 42), world.NewCell(world.Color, 3))
+	f.w.Set(pt(42, 45), goal)
+	f.w.Set(pt(42, 46), world.NewCell(world.Wall, 0))
+	f.w.Set(pt(45, 45), world.NewCell(world.Goal, 3))
+	r, err := f.svc.MoveBlock(f.me, pt(42, 42), down)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := f.w.Get(pt(42, 45))
+	if r.To != pt(42, 45) || r.Scored != 0 || on.Type() != world.Color || on.Value() != 3 || on.WithoutBlock() != goal {
+		t.Fatalf("got %+v, cell %#x", r, on)
+	}
+	// 떠나면 밑에 있던 색 칸이 다시 드러난다. 점수를 내며 떠나도 마찬가지다
+	r, err = f.svc.MoveBlock(f.me, pt(42, 45), right)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Scored != 1 || f.w.Get(pt(42, 45)) != goal {
+		t.Fatalf("got %+v, cell %#x", r, f.w.Get(pt(42, 45)))
 	}
 }
 
