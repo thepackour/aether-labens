@@ -1,6 +1,6 @@
 import type { Direction, MyPlayer, Point } from '../api/types'
 import { atomOf } from '../game/atom'
-import { CellType, cellType, cellValue, makeCell } from '../game/cell'
+import { CellType, cellType, cellValue, makeCell, withBlock, withoutBlock } from '../game/cell'
 import { ChunkStore, pointKey } from '../game/ChunkStore'
 import type { HudState } from '../game/GameController'
 import { GameScene } from '../game/GameScene'
@@ -255,7 +255,7 @@ export class TutorialGame {
     const { at, scores } = slideBlock(this.store, block, direction)
     if (pointKey(at.x, at.y) === pointKey(block.x, block.y)) return
     this.setMe({ ...this.me, colorMovesLeft: Math.max(0, this.me.colorMovesLeft - 1) })
-    this.setCell(block, EMPTY)
+    this.setCell(block, withoutBlock(cell))
     if (scores) {
       this.setCell(at, EMPTY)
       this.select(null)
@@ -267,7 +267,7 @@ export class TutorialGame {
       this.later(SCORE_PAUSE_MS, () => this.done('scored'))
       return
     }
-    this.setCell(at, cell)
+    this.setCell(at, withBlock(this.store.getCell(at.x, at.y)!, cellValue(cell)))
     const [dx, dy] = STEP[direction]
     if (this.hit({ x: at.x + dx, y: at.y + dy })) this.done('cracked')
     this.select(at)
@@ -275,8 +275,8 @@ export class TutorialGame {
     // 어떻게 밀어도 색 칸에 못 넣는 자리에 갇혔으면 처음 자리로 되돌린다
     await new Promise<void>((resolve) => this.later(RESET_PAUSE_MS, resolve))
     const home = this.blockHome()
-    this.setCell(at, EMPTY)
-    this.setCell(home, cell)
+    this.setCell(at, withoutBlock(this.store.getCell(at.x, at.y)!))
+    this.setCell(home, withBlock(EMPTY, cellValue(cell)))
     this.select(null)
     this.scene.playGoal(home, cellValue(cell))
   }

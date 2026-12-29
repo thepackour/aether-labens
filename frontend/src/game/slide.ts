@@ -39,10 +39,7 @@ export function slideBlock(store: ChunkStore, block: Point, direction: Direction
     const [nx, ny] = [x + dx, y + dy]
     const cell = store.getCell(nx, ny)
     if (cell === undefined || isSolid(cell) || occupied(nx, ny) || store.hasCrystal(nx, ny)) break
-    if (cellType(cell) === CellType.GOAL) {
-      if (cellValue(cell) === color) return { at: { x: nx, y: ny }, scores: true }
-      break
-    }
+    if (cellType(cell) === CellType.GOAL && cellValue(cell) === color) return { at: { x: nx, y: ny }, scores: true }
     ;[x, y] = [nx, ny]
   }
   return { at: { x, y }, scores: false }

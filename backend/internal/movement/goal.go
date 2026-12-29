@@ -37,7 +37,7 @@ func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]
 		p.RecordGoal(time.Now())
 	}
 
-	s.World.Set(from, world.EmptyCell)
+	s.World.Set(from, s.World.Get(from).WithoutBlock())
 	s.World.Set(goal, world.EmptyCell)
 	cells := []world.Point{from, goal}
 	for _, t := range []world.CellType{world.Color, world.Goal} {
@@ -69,7 +69,11 @@ func (s *Service) EnsureGoals() error {
 		total := 0
 		for _, chunk := range s.World.Chunks() {
 			for _, b := range chunk.Bytes() {
-				if c := world.Cell(b); c.Type() == world.Goal {
+				c := world.Cell(b)
+				if c.Type() == world.Color {
+					c = c.WithoutBlock() // 블록 밑에 깔린 색 칸도 센다
+				}
+				if c.Type() == world.Goal {
 					count[c.Value()%world.ColorCount]++
 					total++
 				}

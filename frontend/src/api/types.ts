@@ -228,7 +228,10 @@ export interface BlockMovedEvent {
   by: string
   from: Point
   to: Point
+  /** 도착한 칸 */
   cell: number
+  /** 블록이 떠난 칸 */
+  left: number
 }
 
 /** 누군가 색상 블록을 같은 색 칸에 넣었다. */

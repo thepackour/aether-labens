@@ -8,7 +8,7 @@ import { blockStops } from './slide'
 import { WallTint } from './wallTint'
 import { XRayJumpView } from './XRayJumpView'
 import type { PlayerInfo, Point } from '../api/types'
-import { CellType, cellType, cellValue, isSolid } from './cell'
+import { CellType, cellType, cellValue, isSolid, withoutBlock } from './cell'
 import { onScreen, viewHalf } from './screenView'
 import { ChunkStore, chunkKey } from './ChunkStore'
 import { colorOf, Palette } from './palette'
@@ -276,7 +276,11 @@ export class GameScene {
           continue
         }
         if (type === CellType.COLOR) {
-          view.colors.push(this.makeColor(container, x, y, cellValue(cell)))
+          // 다른 색 칸 위에 멈춘 블록은 작게 그려 밑의 색 칸 테두리가 보이게 한다
+          const under = withoutBlock(cell)
+          const onGoal = cellType(under) === CellType.GOAL
+          if (onGoal) view.goals.push(this.makeGoal(container, x, y, cellValue(under)))
+          view.colors.push(this.makeColor(container, x, y, cellValue(cell), onGoal ? 0.66 : 1))
           continue
         }
         if (type === CellType.GOAL) {
@@ -375,10 +379,12 @@ export class GameScene {
     return { root, red, cyan, phase: Math.random() * 1000 }
   }
 
-  private makeColor(parent: Container, x: number, y: number, colorIndex: number): ColorView {
+  private makeColor(parent: Container, x: number, y: number, colorIndex: number, scale: number): ColorView {
     const color = colorOf(Palette.blocks, colorIndex)
     const root = new Container()
-    root.position.set(x * TILE, y * TILE)
+    root.pivot.set(TILE / 2)
+    root.position.set((x + 0.5) * TILE, (y + 0.5) * TILE)
+    root.scale.set(scale)
     const glow = new Graphics().roundRect(-3, -3, TILE + 6, TILE + 6, 9).fill({ color, alpha: 0.35 })
     glow.blendMode = 'add'
     const body = new Graphics()

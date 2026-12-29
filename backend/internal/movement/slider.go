@@ -54,7 +54,7 @@ func Slide(b Board, start world.Point, d Direction) SlideResult {
 }
 
 // SlideBlock 은 색상 블록이 미끄러진 결과다. 같은 색 칸을 만나면 그 안에 들어가고,
-// 재화와 다른 색 칸 앞에서는 멈춘다(덮어써서 없애지 않게).
+// 다른 색 칸은 그냥 지나간다. 재화 앞에서는 멈춘다(덮어써서 없애지 않게).
 func SlideBlock(b Board, start world.Point, d Direction, color int) SlideResult {
 	r := SlideResult{Start: start, End: start}
 	for {
@@ -66,13 +66,10 @@ func SlideBlock(b Board, start world.Point, d Direction, color int) SlideResult 
 		if b.Occupied(next) || b.HasCrystal(next) {
 			return r
 		}
-		if goal, ok := b.Goal(next); ok {
-			if goal == color {
-				r.End = next
-				r.Scored = true
-			}
+		r.End = next
+		if goal, ok := b.Goal(next); ok && goal == color {
+			r.Scored = true
 			return r
 		}
-		r.End = next
 	}
 }
