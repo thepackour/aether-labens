@@ -1,4 +1,4 @@
-import type { BlockMovedEvent, BlockScoredEvent, CellChange, PlayerInfo, PlayerMovedEvent, PlayerTeleportedEvent } from '../api/types'
+import type { BlockMovedEvent, BlockScoredEvent, CellChange, CrystalsAddedEvent, PlayerInfo, PlayerMovedEvent, PlayerTeleportedEvent } from '../api/types'
 import type { ChunkStore } from './ChunkStore'
 import type { GameScene } from './GameScene'
 
@@ -41,6 +41,10 @@ export function applyWorldEvent(store: ChunkStore, scene: GameScene, type: strin
     }
     case 'cell-changed':
       setCell(data as CellChange)
+      break
+    case 'crystals-added':
+      for (const p of (data as CrystalsAddedEvent).added) store.addCrystal(p, id)
+      scene.syncCrystals()
       break
     case 'block-moved': {
       const e = data as BlockMovedEvent

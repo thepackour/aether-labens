@@ -92,6 +92,11 @@ export class ChunkStore {
     return this.crystals.has(pointKey(x, y)) || this.eventCrystals.has(pointKey(x, y))
   }
 
+  /** 받아 둔 청크에만 더한다. 그 밖의 재화는 청크를 받을 때 함께 온다. */
+  addCrystal(p: Point, eventId: number) {
+    if (!this.isStale(p, eventId)) this.crystals.add(pointKey(p.x, p.y))
+  }
+
   takeCrystal(x: number, y: number) {
     this.crystals.delete(pointKey(x, y))
     this.eventCrystals.delete(pointKey(x, y))
