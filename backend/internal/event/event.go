@@ -399,14 +399,20 @@ func (s *Service) Current() (*State, int64, error) {
 	var out *State
 	var lastEventID int64
 	err := s.Queue.Run(func() error {
-		if s.now != nil {
-			st := s.state()
-			out = &st
-		}
+		out = s.Snapshot()
 		lastEventID = s.Broadcaster.LastEventID()
 		return nil
 	})
 	return out, lastEventID, err
+}
+
+// Snapshot 은 지금 열린 이벤트다. 없으면 nil 이다.
+func (s *Service) Snapshot() *State {
+	if s.now == nil {
+		return nil
+	}
+	st := s.state()
+	return &st
 }
 
 func (s *Service) state() State {

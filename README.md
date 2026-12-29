@@ -348,6 +348,7 @@ backend/
 | POST | `/api/items/use` | `{ "item", "target"? }` 에너지 쓰기. `target` 은 X선으로 갈 칸 |
 | GET | `/api/achievements` | 달성한 업적과 달성한 때, 지금까지 주운 결정 수 |
 | POST | `/api/achievements/seen` | `{ "ids" }` 화면에 알린 업적 기록. 아직 알리지 않은 업적은 내 정보의 `newAchievements` 로 준다 |
+| GET | `/api/spectate` | 시작 화면 배경에 필요한 것 한 번에: 맵 크기, 카메라가 출발할 칸, 그 주변 3x3 청크, 구역 이벤트, 마지막 이벤트 ID |
 | GET | `/api/featured` | 시작 화면 배경의 카메라가 근처를 돌 플레이어(접속 중인 사람 가운데 가장 최근에 움직인 사람, 사람이 없으면 AI, 아무도 없으면 `null`) |
 | GET | `/api/stream/watch?cx=&cy=` | 로그인 없이 그 청크 주변을 구경하는 SSE. 이벤트는 `/api/stream` 과 같고, 구경꾼은 맵에 나타나지 않음 |
 | GET | `/api/stream?token=` | SSE. `player-joined`, `player-left`, `player-moved`, `player-updated`, `player-teleported`, `cell-changed`, `block-moved`, `block-scored`, `zone-event`, `zone-collected`, `crystals-added`, `world-expanded`, `resync` |

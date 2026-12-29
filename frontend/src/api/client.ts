@@ -1,4 +1,4 @@
-import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, PlayerInfo, Point, ShopData, UseResult, WorldInfo, ZoneEventState } from './types'
+import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, PlayerInfo, Point, ShopData, SpectateData, UseResult, WorldInfo, ZoneEventState } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const TOKEN_KEY = 'aether-labens.token'
@@ -59,6 +59,8 @@ export const api = {
   zoneEvent: () => request<{ event: ZoneEventState | null; lastEventId: number }>('GET', '/api/event'),
   /** 베팅 이벤트에 걸 블록 이동 횟수와 에테르 결정을 정한다. */
   bet: (stake: number, crystals: number) => request<unknown>('POST', '/api/event/bet', { stake, crystals }),
+  /** 시작 화면 배경에 필요한 것 전부 */
+  spectate: () => request<SpectateData>('GET', '/api/spectate'),
   /** 가장 최근에 움직인 플레이어. 접속한 사람이 없으면 null */
   featured: () => request<{ player: PlayerInfo | null }>('GET', '/api/featured'),
   createPlayer: (name: string) => request<MyPlayer>('POST', '/api/players', { name }),
@@ -86,4 +88,16 @@ export const api = {
   /** target 은 X선으로 갈 칸, aspect 는 화면의 가로/세로 비율 */
   useItem: (item: string, target: Point | undefined, aspect: number) =>
     request<UseResult>('POST', '/api/items/use', { item, target, aspect }),
+}
+
+/** index.html 이 스크립트를 받는 동안 미리 요청해 둔 시작 화면 배경. 한 번만 쓰고, 없거나 실패했으면 null */
+export async function earlySpectate(): Promise<SpectateData | null> {
+  const early = window.earlySpectate
+  window.earlySpectate = undefined
+  try {
+    const res = await early
+    return res?.ok ? ((await res.json()) as SpectateData) : null
+  } catch {
+    return null
+  }
 }

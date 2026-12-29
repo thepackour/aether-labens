@@ -28,7 +28,7 @@ export class ChunkStore {
   readonly eventCrystals = new Set<string>()
   readonly players = new Map<string, PlayerInfo>()
 
-  constructor(readonly chunkSize: number) {}
+  constructor(public chunkSize: number) {}
 
   clear() {
     this.chunks.clear()

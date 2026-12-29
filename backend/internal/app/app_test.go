@@ -190,6 +190,21 @@ func TestWatch(t *testing.T) {
 	}
 
 	at := players[0].Position()
+	last := players[1].Position()
+	_, view := call(t, "GET", srv.URL+"/api/spectate", "", "")
+	if got := view["at"]; !reflect.DeepEqual(got, map[string]any{"x": float64(last.X), "y": float64(last.Y)}) {
+		t.Fatalf("spectate at %v, want %v", got, last)
+	}
+	shown := false
+	for _, c := range view["chunks"].([]any) {
+		c := c.(map[string]any)
+		if c["cx"] == float64(last.ChunkX()) && c["cy"] == float64(last.ChunkY()) {
+			shown = len(c["players"].([]any)) > 0
+		}
+	}
+	if !shown || view["lastEventId"] == nil || view["world"] == nil || view["event"] != nil {
+		t.Fatalf("spectate %v", view)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/api/stream/watch?cx=%d&cy=%d", srv.URL, at.ChunkX(), at.ChunkY()), nil)

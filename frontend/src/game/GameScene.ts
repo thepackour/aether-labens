@@ -103,20 +103,6 @@ interface Trail {
   anim: PlayerView['anim']
 }
 
-/** 그래픽 코드를 내려받고 WebGL 화면을 연다. 맵 없이도 할 수 있어 따로 먼저 시작할 수 있다. */
-export async function openApp(host: HTMLElement): Promise<Application> {
-  const app = new Application()
-  await app.init({
-    resizeTo: host,
-    background: Palette.background,
-    antialias: true,
-    autoDensity: true,
-    resolution: Math.min(window.devicePixelRatio || 1, 2),
-    preference: 'webgl',
-  })
-  return app
-}
-
 /**
  * PixiJS 로 맵을 그린다. 상태는 ChunkStore 가 들고, 여기는 그리기만 한다.
  */
@@ -171,9 +157,15 @@ export class GameScene {
 
   constructor(private readonly store: ChunkStore) {}
 
-  /** opening: 맵 정보를 기다리는 동안 미리 열어 둔 화면(openApp). 없으면 지금 연다. */
-  async init(host: HTMLElement, opening = openApp(host)) {
-    this.app = await opening
+  async init(host: HTMLElement) {
+    await this.app.init({
+      resizeTo: host,
+      background: Palette.background,
+      antialias: true,
+      autoDensity: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      preference: 'webgl',
+    })
     host.appendChild(this.app.canvas)
 
     this.stars = new Starfield(this.app.renderer.resolution)
