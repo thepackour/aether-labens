@@ -212,6 +212,11 @@ export interface ZoneEventState {
   maxCrystalStake: number
 }
 
+/** 사람이 없는 청크에 에테르 결정이 새로 놓였다. */
+export interface CrystalsAddedEvent {
+  added: Point[]
+}
+
 export interface ZoneCollectedEvent {
   by: string
   /** 이 참가자가 지금까지 주운 수 */

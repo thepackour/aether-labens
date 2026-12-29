@@ -116,6 +116,13 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Occupied: func(p world.Point) bool {
 			_, ok := a.Players.OnlineAt(p)
 			return ok || a.Players.AwayAt(p) || a.Events.Reserved(p)
+		},
+		People: func() []world.Point {
+			var out []world.Point
+			for _, p := range a.Players.People() {
+				out = append(out, p.Position())
+			}
+			return out
 		}}
 	a.Movement = &movement.Service{World: a.World, Crystals: a.Crystals, Events: a.Events, Players: a.Players, PlayerSvc: a.PlayerSvc,
 		Queue: a.Queue, Broadcaster: a.Broadcaster, ViewRadius: cfg.ViewRadius, DailyMoves: cfg.DailyColorMoves}
@@ -159,10 +166,12 @@ func (a *App) refillCracked() {
 	slog.Info("금 간 블록을 채웠습니다", "count", n)
 }
 
-// Start 는 주기 저장, 매일 금 간 블록 채우기와 재화 뿌리기, 구역 이벤트 진행, AI 플레이어를 시작한다.
+// Start 는 주기 저장, 매일 금 간 블록 채우기와 재화 뿌리기, 낮 동안 재화 더 놓기, 구역 이벤트 진행, AI 플레이어를 시작한다.
 func (a *App) Start() {
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.CrystalSvc.RunDaily(a.stop, a.refillCracked) }()
+	a.wg.Add(1)
+	go func() { defer a.wg.Done(); a.CrystalSvc.RunGrow(a.stop) }()
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.Events.Run(a.stop) }()
 	if a.Config.Bots > 0 {

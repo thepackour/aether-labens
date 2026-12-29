@@ -338,6 +338,9 @@ export class GameController {
         if ((data as { id: string }).id === this.me?.id) return
         applyWorldEvent(this.store, this.scene, type, id, data)
         break
+      case 'crystals-added':
+        applyWorldEvent(this.store, this.scene, type, id, data)
+        break
       case 'cell-changed':
         applyWorldEvent(this.store, this.scene, type, id, data)
         this.dropLostSelection()

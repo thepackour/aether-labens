@@ -105,7 +105,9 @@
 
 ## 재화와 아이템
 
-- **재화**: 매일 맵 곳곳에 랜덤으로 생성됩니다. 미끄러지며 그 칸을 지나가면 획득합니다.
+- **재화**: 매일 0시에 맵 곳곳에 랜덤으로 생성됩니다. 미끄러지며 그 칸을 지나가면 획득합니다.
+  - 낮 동안에도 10분마다 사람이 없는 청크에 1개씩 더 생깁니다. 청크에 25개가 있으면 더 생기지 않습니다. AI 플레이어는 사람으로 세지 않습니다.
+  - 줍기 쉬운 칸에만 놓습니다. 무작위 출발점 40곳에서 이동을 미리 해 보고, 그중 80% 이상에서 닿고 그 칸을 지나는 길에 들어서는 방법이 2가지 이상인 칸입니다. 매번 지금 블록 배치로 새로 계산합니다(`backend/internal/crystal/reach.go`).
 - **아이템**: 상점에서 재화로 사서 씁니다. 금 간 블록을 부술 때 나올 수도 있습니다.
 
 ### 상점
@@ -308,7 +310,7 @@ backend/
     ├── shop          상품·가격, 산 에너지의 효과
     ├── bot           맵을 돌아다니는 AI 플레이어
     ├── event         구역 이벤트(모집 → 진행 → 종료)
-    ├── crystal       재화(에테르 결정) 위치, 매일 0시 재생성
+    ├── crystal       재화(에테르 결정) 위치, 매일 0시 재생성, 10분마다 추가
     ├── realtime      SSE 이벤트 ID·재전송 버퍼·청크 주변 필터
     ├── persistence   MySQL 저장·불러오기, 주기 저장(Snapshotter)
     ├── httpapi       REST 핸들러, SSE 스트림, 인증·CORS·오류 응답
@@ -349,7 +351,7 @@ backend/
 | POST | `/api/achievements/seen` | `{ "ids" }` 화면에 알린 업적 기록. 아직 알리지 않은 업적은 내 정보의 `newAchievements` 로 준다 |
 | GET | `/api/featured` | 시작 화면 배경의 카메라가 근처를 돌 플레이어(접속 중인 사람 가운데 가장 최근에 움직인 사람, 사람이 없으면 AI, 아무도 없으면 `null`) |
 | GET | `/api/stream/watch?cx=&cy=` | 로그인 없이 그 청크 주변을 구경하는 SSE. 이벤트는 `/api/stream` 과 같고, 구경꾼은 맵에 나타나지 않음 |
-| GET | `/api/stream?token=` | SSE. `player-joined`, `player-left`, `player-moved`, `player-updated`, `player-teleported`, `cell-changed`, `block-moved`, `block-scored`, `zone-event`, `zone-collected`, `world-expanded`, `resync` |
+| GET | `/api/stream?token=` | SSE. `player-joined`, `player-left`, `player-moved`, `player-updated`, `player-teleported`, `cell-changed`, `block-moved`, `block-scored`, `zone-event`, `zone-collected`, `crystals-added`, `world-expanded`, `resync` |
 
 칸 종류 번호(상위 4비트)는 빈칸 0, 벽 1, 금 간 블록 2, 색상 블록 3, 색 칸 4 로 정했습니다. 재화는 칸 데이터와 따로 둡니다.
 색상 블록은 재화가 놓인 칸 앞에서도 멈추고, 금 간 블록에 부딪히면 플레이어와 똑같이 내구도를 깎습니다. 이미 붙어 있어 한 칸도 움직이지 못했을 때는 플레이어도 색상 블록도 내구도를 깎지 않습니다.
@@ -477,7 +479,7 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
 - [x] 서버 권한형 이동 API
 - [x] SSE로 여러 플레이어 동시 접속
 - [x] 금 간 블록 (매일 0시에 부서진 만큼 다시 채움), 색상 블록
-- [x] 재화 (매일 0시 재생성)
+- [x] 재화 (매일 0시 재생성, 10분마다 사람이 없는 청크에 추가)
 - [x] 원자 캐릭터와 업그레이드
 - [x] 게스트 시작과 구글 로그인
 - [x] 점수 획득 규칙 (색상 블록을 같은 색 칸에 넣기)

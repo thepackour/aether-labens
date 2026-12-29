@@ -52,6 +52,18 @@ describe('ChunkStore', () => {
     expect(store.hasCrystal(3, 4)).toBe(true)
   })
 
+  it('새로 놓인 재화는 받아 둔 청크에만, 스냅샷 뒤의 것만 더한다', () => {
+    const store = new ChunkStore(32)
+    store.putChunk(chunkData(0, 0, () => 0, 10))
+    store.addCrystal({ x: 1, y: 1 }, 11)
+    store.addCrystal({ x: 2, y: 2 }, 10)
+    store.addCrystal({ x: 40, y: 1 }, 11)
+
+    expect(store.hasCrystal(1, 1)).toBe(true)
+    expect(store.hasCrystal(2, 2)).toBe(false)
+    expect(store.hasCrystal(40, 1)).toBe(false)
+  })
+
   it('주변 인원에서 나만 빼고 AI 는 센다', () => {
     const player = (id: string, bot = false) => ({ id, bot, name: id, colorIndex: 0, score: 0, element: 1, electrons: 0, look: DEFAULT_LOOK, x: 0, y: 0 })
     expect(playersAround([player('me'), player('other'), player('ai', true)], 'me')).toBe(2)

@@ -7,10 +7,6 @@ type Region struct{ X0, Y0, X1, Y1 int }
 
 func (r Region) Area() int { return (r.X1 - r.X0) * (r.Y1 - r.Y0) }
 
-func (r Region) RandomPoint() Point {
-	return Point{r.X0 + rand.IntN(r.X1-r.X0), r.Y0 + rand.IntN(r.Y1-r.Y0)}
-}
-
 // NextSize 는 다음 확장 뒤의 크기다. 오른쪽과 아래쪽에 번갈아 한 줄씩 붙어 정사각형에 가깝게 자란다.
 func (w *World) NextSize() (widthChunks, heightChunks int) {
 	if w.widthChunks <= w.heightChunks {
