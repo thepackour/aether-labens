@@ -239,22 +239,19 @@ func (s *Service) Leave(p *Player) {
 
 // Featured 는 시작 화면 배경의 카메라가 근처를 돌 플레이어다. 접속 중인 사람 가운데 가장 최근에 움직인 사람을 고르고,
 // 사람이 없으면 AI 플레이어를, 아무도 없으면 nil 을 돌려준다.
-func (s *Service) Featured() (*Response, error) {
-	var out *Response
-	err := s.Queue.Run(func() error {
-		var best *Player
-		for _, p := range s.Players.Online() {
-			if best == nil || best.Bot && !p.Bot || best.Bot == p.Bot && p.movedAt.After(best.movedAt) {
-				best = p
-			}
+// 큐 안에서 부른다.
+func (s *Service) Featured() *Response {
+	var best *Player
+	for _, p := range s.Players.Online() {
+		if best == nil || best.Bot && !p.Bot || best.Bot == p.Bot && p.movedAt.After(best.movedAt) {
+			best = p
 		}
-		if best != nil {
-			r := ToResponse(best)
-			out = &r
-		}
+	}
+	if best == nil {
 		return nil
-	})
-	return out, err
+	}
+	r := ToResponse(best)
+	return &r
 }
 
 // Relocate 는 플레이어를 미끄러지지 않고 to 로 옮기고 알린다. 큐 안에서 부른다.

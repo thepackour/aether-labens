@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#07020f" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // 시작 화면이 나올 사람이면 게임 코드를 받는 동안 배경 맵도 함께 받는다(api/client.ts 의 earlySpectate)
+      if (location.pathname === '/' && !localStorage.getItem('aether-labens.token')) {
+        window.earlySpectate = fetch('/api/spectate')
+        window.earlySpectate.catch(() => {})
+      }
+    </script>
     <title>Aether Labens</title>
   </head>
   <body>

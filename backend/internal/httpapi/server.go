@@ -69,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/achievements", s.authed(s.achievements))
 	mux.HandleFunc("POST /api/achievements/seen", s.authed(s.seeAchievements))
 	mux.HandleFunc("GET /api/stream", s.stream)
+	mux.HandleFunc("GET /api/spectate", s.spectate)
 	mux.HandleFunc("GET /api/featured", s.featured)
 	mux.HandleFunc("GET /api/stream/watch", s.watch)
 	return s.cors(recoverer(mux))
@@ -82,11 +83,15 @@ type worldInfo struct {
 	DailyColorMoves int `json:"dailyColorMoves"`
 }
 
+func (s *Server) worldSnapshot() worldInfo {
+	return worldInfo{world.ChunkSize, s.World.WidthChunks(), s.World.HeightChunks(), s.ViewRadius, s.DailyMoves}
+}
+
 func (s *Server) worldInfo(w http.ResponseWriter, r *http.Request) {
 	var out worldInfo
 	// 맵은 게임 중에 넓어질 수 있어 크기도 큐 안에서 읽는다
 	err := s.Queue.Run(func() error {
-		out = worldInfo{world.ChunkSize, s.World.WidthChunks(), s.World.HeightChunks(), s.ViewRadius, s.DailyMoves}
+		out = s.worldSnapshot()
 		return nil
 	})
 	if err != nil {
@@ -105,6 +110,21 @@ type chunkResponse struct {
 	LastEventID int64             `json:"lastEventId"`
 }
 
+// chunkSnapshot 은 큐 안에서 부른다.
+func (s *Server) chunkSnapshot(cx, cy int) chunkResponse {
+	players := []player.Response{}
+	for _, p := range s.Players.Online() {
+		if pos := p.Position(); pos.ChunkX() == cx && pos.ChunkY() == cy {
+			players = append(players, player.ToResponse(p))
+		}
+	}
+	return chunkResponse{CX: cx, CY: cy,
+		Cells:       base64.StdEncoding.EncodeToString(s.World.Chunk(cx, cy).Bytes()),
+		Crystals:    s.Crystals.InChunk(cx, cy),
+		Players:     players,
+		LastEventID: s.Broadcaster.LastEventID()}
+}
+
 // chunk 는 큐 안에서 찍은 청크 스냅샷이다. 함께 주는 lastEventId 이후의 이벤트만 적용하면 된다.
 func (s *Server) chunk(w http.ResponseWriter, r *http.Request) {
 	cx, err1 := strconv.Atoi(r.PathValue("cx"))
@@ -118,17 +138,7 @@ func (s *Server) chunk(w http.ResponseWriter, r *http.Request) {
 		if !s.World.HasChunk(cx, cy) {
 			return apperr.New(apperr.ChunkNotFound)
 		}
-		players := []player.Response{}
-		for _, p := range s.Players.Online() {
-			if pos := p.Position(); pos.ChunkX() == cx && pos.ChunkY() == cy {
-				players = append(players, player.ToResponse(p))
-			}
-		}
-		out = chunkResponse{CX: cx, CY: cy,
-			Cells:       base64.StdEncoding.EncodeToString(s.World.Chunk(cx, cy).Bytes()),
-			Crystals:    s.Crystals.InChunk(cx, cy),
-			Players:     players,
-			LastEventID: s.Broadcaster.LastEventID()}
+		out = s.chunkSnapshot(cx, cy)
 		return nil
 	})
 	if err != nil {
@@ -259,9 +269,49 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	s.serveEvents(w, r, p.Position, lastEventID)
 }
 
+type spectateResponse struct {
+	World       worldInfo        `json:"world"`
+	Player      *player.Response `json:"player"` // featured 와 같다
+	At          world.Point      `json:"at"`     // 카메라가 출발할 칸
+	Chunks      []chunkResponse  `json:"chunks"` // at 주변 3x3
+	Event       *event.State     `json:"event"`
+	LastEventID int64            `json:"lastEventId"`
+}
+
+// spectate 는 시작 화면 배경을 그리는 데 필요한 것을 한 번에 준다. 요청을 여러 번 주고받지 않게 해서 배경을 빨리 띄운다.
+// 모두 한 시점의 상태라, lastEventId 부터 /api/stream/watch 를 이어 받으면 된다.
+func (s *Server) spectate(w http.ResponseWriter, r *http.Request) {
+	var out spectateResponse
+	err := s.Queue.Run(func() error {
+		out = spectateResponse{World: s.worldSnapshot(), Player: s.PlayerSvc.Featured(), Event: s.Events.Snapshot(),
+			At:          world.Point{X: s.World.Width() / 2, Y: s.World.Height() / 2},
+			LastEventID: s.Broadcaster.LastEventID()}
+		if out.Player != nil {
+			out.At = world.Point{X: out.Player.X, Y: out.Player.Y}
+		}
+		for cy := out.At.ChunkY() - 1; cy <= out.At.ChunkY()+1; cy++ {
+			for cx := out.At.ChunkX() - 1; cx <= out.At.ChunkX()+1; cx++ {
+				if s.World.HasChunk(cx, cy) {
+					out.Chunks = append(out.Chunks, s.chunkSnapshot(cx, cy))
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // featured 는 시작 화면 배경의 카메라가 근처를 돌 플레이어다. 접속한 사람이 없으면 player 가 null 이다.
 func (s *Server) featured(w http.ResponseWriter, r *http.Request) {
-	p, err := s.PlayerSvc.Featured()
+	var p *player.Response
+	err := s.Queue.Run(func() error {
+		p = s.PlayerSvc.Featured()
+		return nil
+	})
 	if err != nil {
 		writeError(w, err)
 		return

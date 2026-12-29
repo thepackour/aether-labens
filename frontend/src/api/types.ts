@@ -72,6 +72,18 @@ export interface ChunkData {
   lastEventId: number
 }
 
+/** 시작 화면 배경에 필요한 것 전부. 모두 같은 시점의 상태다. */
+export interface SpectateData {
+  world: WorldInfo
+  /** 가장 최근에 움직인 플레이어 */
+  player: PlayerInfo | null
+  /** 카메라가 출발할 칸 */
+  at: Point
+  chunks: ChunkData[]
+  event: ZoneEventState | null
+  lastEventId: number
+}
+
 export interface CellChange {
   x: number
   y: number
