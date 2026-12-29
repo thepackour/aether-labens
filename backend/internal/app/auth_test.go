@@ -35,7 +35,7 @@ func TestGoogleAccount(t *testing.T) {
 		t.Fatalf("guest %v", guest)
 	}
 	p, _ := a.Players.ByID(guest["id"].(string))
-	_ = a.Queue.Run(func() error { p.AddScore(7); return nil })
+	_ = a.Queue.Run(func() error { p.AddCrystals(7); return nil })
 
 	if status, body := post("/api/auth/google/login", "", cred("g1")); status != 404 || body["code"] != "GOOGLE_ACCOUNT_NOT_FOUND" {
 		t.Fatalf("unknown account %d %v", status, body)
@@ -47,9 +47,9 @@ func TestGoogleAccount(t *testing.T) {
 		t.Fatalf("bad credential %d %v", status, body)
 	}
 
-	// 게스트를 연결하면 점수와 토큰이 그대로다. 두 번 눌러도 괜찮다.
+	// 게스트를 연결하면 재화와 토큰이 그대로다. 두 번 눌러도 괜찮다.
 	for range 2 {
-		if status, body := post("/api/auth/google/link", guestToken, cred("g1")); status != 200 || body["googleLinked"] != true || body["score"] != 7.0 || body["id"] != guest["id"] {
+		if status, body := post("/api/auth/google/link", guestToken, cred("g1")); status != 200 || body["googleLinked"] != true || body["crystals"] != 7.0 || body["id"] != guest["id"] {
 			t.Fatalf("link %d %v", status, body)
 		}
 	}
@@ -59,7 +59,7 @@ func TestGoogleAccount(t *testing.T) {
 
 	// 다른 기기에서 같은 계정으로 로그인하면 같은 플레이어다
 	status, second := post("/api/auth/google/login", "", cred("g1"))
-	if status != 200 || second["id"] != guest["id"] || second["score"] != 7.0 || second["token"] == guestToken {
+	if status != 200 || second["id"] != guest["id"] || second["crystals"] != 7.0 || second["token"] == guestToken {
 		t.Fatalf("login %d %v", status, second)
 	}
 	secondToken := second["token"].(string)
@@ -83,7 +83,7 @@ func TestGoogleAccount(t *testing.T) {
 	if me(guestToken) != 401 {
 		t.Fatal("first device logout")
 	}
-	if status, body := post("/api/auth/google/login", "", cred("g1")); status != 200 || body["score"] != 7.0 {
+	if status, body := post("/api/auth/google/login", "", cred("g1")); status != 200 || body["crystals"] != 7.0 {
 		t.Fatalf("login again %d %v", status, body)
 	}
 

@@ -143,8 +143,8 @@ func TestRoams(t *testing.T) {
 	for _, p := range f.bots() {
 		used := 10 - p.ColorMovesLeft(f.s.PlayerSvc.Today(), 10)
 		pushes += used
-		if used > 10 || p.Score() != 0 || p.Crystals != 0 || len(p.Achievements().Unlocked) != 0 {
-			t.Errorf("%s: 블록 %d, 점수 %d, 재화 %d, 업적 %v", p.Name, used, p.Score(), p.Crystals, p.Achievements().Unlocked)
+		if used > 10 || p.Crystals != 0 || len(p.Achievements().Unlocked) != 0 {
+			t.Errorf("%s: 블록 %d, 재화 %d, 업적 %v", p.Name, used, p.Crystals, p.Achievements().Unlocked)
 		}
 	}
 	if pushes == 0 {

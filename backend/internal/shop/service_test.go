@@ -143,7 +143,7 @@ func TestInfraredAddsUpThermalTime(t *testing.T) {
 	}
 }
 
-func TestUltravioletBlockScoresTwo(t *testing.T) {
+func TestUltravioletBlockYieldsFiveTimes(t *testing.T) {
 	f := newFixture(t)
 	f.me.AddEnergy(Ultraviolet, 2)
 	_, err := f.svc.Use(f.me, Ultraviolet, nil)
@@ -162,12 +162,12 @@ func TestUltravioletBlockScoresTwo(t *testing.T) {
 	}
 	f.w.Set(pt(45, 45), world.NewCell(world.Goal, 1))
 	m = must[movement.MoveResponse](t)(f.move.MoveBlock(f.me, pt(42, 45), movement.Direction{DX: 1}))
-	if m.Scored != 2 || m.Me.Score != 2+5 || len(m.Me.Glowing) != 0 {
+	if m.Yield%movement.GlowingYield != 0 || m.Yield < 5*movement.MinYield || m.Yield > 5*movement.MaxYield || m.Me.Crystals != 1000+m.Yield+5 || len(m.Me.Glowing) != 0 {
 		t.Fatalf("got %+v", m)
 	}
 }
 
-func TestUltravioletIsRefundedWhenSomeoneElseScores(t *testing.T) {
+func TestUltravioletIsRefundedWhenSomeoneElseTakesTheBlock(t *testing.T) {
 	f := newFixture(t)
 	other := f.join(t, "p2", pt(41, 40))
 	f.me.AddEnergy(Ultraviolet, 1)
@@ -175,8 +175,8 @@ func TestUltravioletIsRefundedWhenSomeoneElseScores(t *testing.T) {
 	f.w.Set(pt(44, 42), world.NewCell(world.Goal, 1))
 	must[UseResponse](t)(f.svc.Use(f.me, Ultraviolet, nil))
 	m := must[movement.MoveResponse](t)(f.move.MoveBlock(other, pt(42, 42), movement.Direction{DX: 1}))
-	if m.Scored != 1 || f.me.Energy(Ultraviolet) != 1 || len(f.me.Items().Glowing) != 0 {
-		t.Fatalf("scored %d, items %+v", m.Scored, f.me.Items())
+	if m.Yield < movement.MinYield || m.Yield > movement.MaxYield || f.me.Energy(Ultraviolet) != 1 || len(f.me.Items().Glowing) != 0 {
+		t.Fatalf("yield %d, items %+v", m.Yield, f.me.Items())
 	}
 }
 
@@ -308,12 +308,11 @@ func TestFusionUsesBoughtParticles(t *testing.T) {
 	_, err := f.svc.Buy(f.me, Proton)
 	expect(t, err, apperr.FusionParticleLimit)
 	must[Response](t)(f.svc.Buy(f.me, Neutron))
-	f.me.AddScore(5)
 	_, err = f.svc.Fuse(f.me)
 	expect(t, err, apperr.FusionNotReady) // 중성자가 하나 모자란다
 	must[Response](t)(f.svc.Buy(f.me, Neutron))
 	r = must[Response](t)(f.svc.Fuse(f.me))
-	if r.Me.Element != 2 || r.Me.Crystals != 979+5+10 || offer(r, Proton).Price != 12 || offer(r, Neutron).Price != 7 || offer(r, Proton).Owned != 0 || *offer(r, Electron).Max != 2 {
+	if r.Me.Element != 2 || r.Me.Crystals != 978+5+10 || offer(r, Proton).Price != 13 || offer(r, Neutron).Price != 8 || offer(r, Proton).Owned != 0 || *offer(r, Electron).Max != 2 {
 		t.Fatalf("got %+v", r)
 	}
 	if !slices.Contains(r.Me.NewAchievements, player.FusionID(2)) {

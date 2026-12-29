@@ -69,14 +69,14 @@ export function stepText(step: Step, touch: boolean, hits: number): string | nul
     case 'crack':
       return `**${hits}번 충돌**하여 파괴`
     case 'block':
-      return '블록을 클릭 후 **같은 색상의 칸**으로 이동하여 **점수 획득**'
+      return '**에테르 클러스터**를 클릭 후 **같은 색상의 칸**으로 이동하여 **에테르 결정 획득**'
     case 'shop':
     case 'shop-again':
       return '**상점**으로 이동'
     case 'particle':
       return '**입자** 탭으로 이동'
     case 'requirements':
-      return '**핵융합**에 필요한 **점수** 및 **입자** 확인'
+      return '**핵융합**에 필요한 **입자** 확인'
     case 'fuse':
       return '필요한 입자 구매 후 **핵융합** 클릭'
     case 'expansion':

@@ -26,15 +26,14 @@ export const ACHIEVEMENT_CATEGORIES = [
 export type AchievementCategory = (typeof ACHIEVEMENT_CATEGORIES)[number]['id']
 
 export interface AchievementReward {
-  score: number
   crystals: number
 }
 
 /** 달성하면 서버가 주는 보상. 백엔드 internal/player/achievements.go 의 rewardOf 와 맞춘다. */
 export const ACHIEVEMENT_REWARDS: Record<AchievementCategory, AchievementReward> = {
-  tutorial: { score: 5, crystals: 5 },
-  challenge: { score: 10, crystals: 20 },
-  element: { score: 0, crystals: 10 },
+  tutorial: { crystals: 5 },
+  challenge: { crystals: 20 },
+  element: { crystals: 10 },
 }
 
 /** 받침이 없거나 ㄹ 받침이면 "로", 아니면 "으로". 한글로 끝나는 말만 받는다. */
@@ -57,14 +56,14 @@ const fusions: AchievementInfo[] = Array.from({ length: MAX_ATOMIC_NUMBER - 1 },
 })
 
 export const ACHIEVEMENTS: readonly AchievementInfo[] = [
-  { id: 'first-goal', category: 'tutorial', name: '시작', description: '색 블록을 색 칸으로 이동' },
+  { id: 'first-goal', category: 'tutorial', name: '시작', description: '에테르 클러스터를 같은 색 칸으로 이동' },
   { id: 'coin-picker', category: 'tutorial', name: '동전 줍기', description: '에테르 결정 10개 이상 수집', crystals: 10 },
   // E=mc² 이 보이도록 E, m, c, ² 만 굵게 쓴다
   { id: 'ether-merch', category: 'tutorial', name: '*E*ther=*m*er*c*h*²*', description: '상점에서 아이템 구매' },
   { id: 'interference', category: 'tutorial', name: '간섭', description: '이벤트에 참여' },
   { id: 'stabilization', category: 'tutorial', name: '안정화', description: '전자를 구매' },
   { id: 'contraction', category: 'challenge', name: '길이 수축', description: '50칸 이상의 거리를 한 번에 이동' },
-  { id: 'chain-reaction', category: 'challenge', name: '연쇄 반응', description: '1분 안에 색 블록 3개를 색 칸으로 이동' },
+  { id: 'chain-reaction', category: 'challenge', name: '연쇄 반응', description: '1분 안에 에테르 클러스터 3개를 색 칸으로 이동' },
   { id: 'spectrum', category: 'challenge', name: '전자기 스펙트럼', description: '일곱 가지 에너지를 모두 한 번씩 획득', energies: 7 },
   { id: 'schrodinger', category: 'challenge', name: '슈뢰딩거의 고양이', description: '사방이 막혀 움직일 수 없는 곳에 갇히기', hidden: true },
   { id: 'quantum-leap', category: 'challenge', name: '양자 도약', description: 'X선 에너지를 소모하여 순간이동' },

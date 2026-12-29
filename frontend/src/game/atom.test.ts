@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { atomOf, MAX_ATOMIC_NUMBER, scoreFor } from './atom'
+import { atomOf, fusionProgress, MAX_ATOMIC_NUMBER } from './atom'
 
 describe('atom', () => {
   it('원자 번호로 원소를 찾는다', () => {
     expect([1, 2, 3, 20].map((n) => atomOf(n).name)).toEqual(['수소', '헬륨', '리튬', '칼슘'])
-    expect(atomOf(2)).toMatchObject({ from: 5, next: 7 })
-  })
-
-  // 백엔드의 player/atom_test.go 와 같은 값이어야 한다
-  it('핵융합에 필요한 점수는 1.3배씩 늘어난다', () => {
-    expect(Array.from({ length: MAX_ATOMIC_NUMBER }, (_, i) => scoreFor(i + 1))).toEqual([
-      0, 5, 7, 8, 11, 14, 19, 24, 31, 41, 53, 69, 90, 116, 151, 197, 256, 333, 433, 562,
-    ])
   })
 
   it('양성자 수는 원자 번호와 같고 중성자 수는 흔한 동위원소를 따른다', () => {
@@ -20,7 +12,13 @@ describe('atom', () => {
     ])
   })
 
-  it('마지막 원소 다음은 없다', () => {
-    expect(atomOf(MAX_ATOMIC_NUMBER).next).toBeNull()
+  it('범위를 벗어난 번호는 처음과 마지막 원소로 본다', () => {
+    expect([0, MAX_ATOMIC_NUMBER + 1].map((n) => atomOf(n).symbol)).toEqual(['H', 'Ca'])
+  })
+
+  it('산 입자의 값과 가진 결정을 더해 핵융합까지 얼마나 모았는지 센다', () => {
+    expect(fusionProgress({ crystals: 6, fusionPaid: 5, fusionCost: 22 })).toBe(0.5)
+    expect(fusionProgress({ crystals: 99, fusionPaid: 0, fusionCost: 22 })).toBe(1)
+    expect(fusionProgress({ crystals: 0, fusionPaid: 0, fusionCost: 0 })).toBe(1)
   })
 })

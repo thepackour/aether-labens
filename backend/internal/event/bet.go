@@ -120,7 +120,7 @@ func (s *Service) finishBet() {
 			x.MoveReward, x.Reward = -moves, -crystals
 		}
 	}
-	// 건 것은 저마다 돌려받고, 거기에 따거나 잃은 만큼을 더한다
+	// 건 것은 저마다 돌려받고, 거기에 따거나 잃은 만큼을 더한다. 플레이어끼리 주고받은 재화라 누적 개수에는 세지 않는다
 	for _, x := range s.now.entries {
 		if p, ok := s.Players.ByID(x.ID); ok {
 			p.AddColorMoves(s.PlayerSvc.Today(), x.Stake+x.MoveReward)

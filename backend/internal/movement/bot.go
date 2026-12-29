@@ -52,6 +52,6 @@ func (s *Service) PushBot(p *player.Player, block world.Point, d Direction) bool
 		return false
 	}
 	p.UseColorMove(today)
-	s.score(p, block, goal, s.World.Get(block).Value())
+	s.harvest(p, block, goal, s.World.Get(block).Value())
 	return true
 }

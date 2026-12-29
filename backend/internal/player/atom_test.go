@@ -14,18 +14,28 @@ func TestLegacyElement(t *testing.T) {
 	}
 }
 
-// 프론트의 game/atom.test.ts 와 같은 값이어야 한다.
-func TestScoreFor(t *testing.T) {
-	want := []int{0, 5, 7, 8, 11, 14, 19, 24, 31, 41, 53, 69, 90, 116, 151, 197, 256, 333, 433, 562}
-	for i, w := range want {
-		if got := ScoreFor(i + 1); got != w {
-			t.Errorf("원자 번호 %d: %d, want %d", i+1, got, w)
+func TestFusionCostGrowsWithEveryParticle(t *testing.T) {
+	p := New("a", "a", "a", 0, world.Point{})
+	check := func(paid, total int) {
+		t.Helper()
+		if gotPaid, gotTotal := p.FusionCost(); gotPaid != paid || gotTotal != total {
+			t.Fatalf("원자 번호 %d: %d / %d, want %d / %d", p.Element(), gotPaid, gotTotal, paid, total)
 		}
 	}
+	check(0, 10+5+7) // 양성자 10, 중성자 5 와 6.5
+	p.AddNeutron()
+	check(5, 22)
+	p.AddProton()
+	p.AddNeutron()
+	check(22, 22)
+	p.Fuse()
+	check(0, 13+8+11)
+	p.RestoreElement(maxAtomicNumber)
+	check(0, 0)
 }
 
 func TestRecipes(t *testing.T) {
-	for z, want := range map[int]Recipe{1: {5, 1, 2}, 2: {7, 1, 2}, 5: {14, 1, 0}, 18: {433, 1, 0}, 19: {562, 1, 0}} {
+	for z, want := range map[int]Recipe{1: {1, 2}, 2: {1, 2}, 5: {1, 0}, 18: {1, 0}, 19: {1, 0}} {
 		p := New("a", "a", "a", 0, world.Point{})
 		p.RestoreElement(z)
 		if got, ok := p.NextFusion(); !ok || got != want {
@@ -39,21 +49,16 @@ func TestRecipes(t *testing.T) {
 	}
 }
 
-func TestFuseNeedsScoreAndParticles(t *testing.T) {
+func TestFuseNeedsParticles(t *testing.T) {
 	p := New("a", "a", "a", 0, world.Point{})
 	p.AddProton()
 	p.AddNeutron()
-	p.AddNeutron()
-	p.AddScore(4)
 	if p.Fuse() {
-		t.Fatal("점수가 모자란다")
+		t.Fatal("중성자가 하나 모자란다")
 	}
-	p.AddScore(20)
-	if p.Element() != 1 {
-		t.Fatal("점수만으로는 업그레이드되지 않는다")
-	}
-	if !p.Fuse() || p.Element() != 2 || p.Protons() != 0 || p.Neutrons() != 0 || p.Score() != 24 {
-		t.Fatalf("element %d, items %+v, score %d", p.Element(), p.Items(), p.Score())
+	p.AddNeutron()
+	if !p.Fuse() || p.Element() != 2 || p.Protons() != 0 || p.Neutrons() != 0 {
+		t.Fatalf("element %d, items %+v", p.Element(), p.Items())
 	}
 	if p.Fuse() {
 		t.Fatal("입자가 없다")

@@ -3,7 +3,7 @@ import type { MyPlayer } from '../api/types'
 import { DARK_ENERGY_PRICE, FUSION_COST, TutorialShop } from './shop'
 
 function open(crystals: number) {
-  let me = { crystals, score: 5, element: 1 } as MyPlayer
+  let me = { crystals, element: 1 } as MyPlayer
   const on = { fused: vi.fn(), expanded: vi.fn() }
   return { shop: new TutorialShop({ get: () => me, set: (next) => (me = next) }, on), on, me: () => me }
 }

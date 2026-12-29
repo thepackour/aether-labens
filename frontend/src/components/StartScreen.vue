@@ -40,7 +40,7 @@ function submit() {
       </div>
       <ul class="help">
         <li><b>방향키 / WASD / 스와이프</b> 벽에 부딪힐 때까지 이동</li>
-        <li><b>색상 블록 클릭</b> 화면 안에서 선택한 뒤 이동 (하루 횟수 제한)</li>
+        <li><b>에테르 클러스터 클릭</b> 화면 안에서 선택한 뒤 이동 (하루 횟수 제한)</li>
       </ul>
     </ConsoleFrame>
   </div>

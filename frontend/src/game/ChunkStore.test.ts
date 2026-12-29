@@ -12,7 +12,7 @@ function chunkData(cx: number, cy: number, fill: (i: number) => number, lastEven
 }
 
 function addPlayer(store: ChunkStore, id: string, x: number, bot = false) {
-  store.players.set(id, { id, bot, name: id, colorIndex: 0, score: 0, element: 1, electrons: 0, look: DEFAULT_LOOK, x, y: 0 })
+  store.players.set(id, { id, bot, name: id, colorIndex: 0, element: 1, electrons: 0, look: DEFAULT_LOOK, x, y: 0 })
 }
 
 describe('cell', () => {

@@ -298,8 +298,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	_ = a.Queue.Run(func() error {
 		p.UseColorMove(a.PlayerSvc.Today())
-		p.AddScore(2)
-		p.Unlock(player.FirstGoal) // 보상으로 점수 5
+		p.Unlock(player.FirstGoal)
 		p.AddProton()
 		p.AddNeutron()
 		p.AddNeutron()
@@ -334,8 +333,8 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	newChunk := a.World.Chunk(3, 1).Bytes()
 	itemsBefore, achievementsBefore := p.Items(), p.Achievements()
 	crystalsBefore := a.Crystals.Len()
-	pos, scoreBefore := p.Position(), p.Score() // 첫 이동에서 우연히 업적을 달성하면 7점보다 많다
-	a.Close()                                   // 종료 전 저장
+	pos := p.Position()
+	a.Close() // 종료 전 저장
 
 	b, err := New(context.Background(), cfg)
 	if err != nil {
@@ -343,7 +342,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 	defer b.Close()
 	q, ok := b.Players.ByID(created.ID)
-	if !ok || q.Position() != pos || q.Name != "저장" || q.Score() != scoreBefore || q.Element() != 2 || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
+	if !ok || q.Position() != pos || q.Name != "저장" || q.Element() != 2 || q.ColorMovesLeft(b.PlayerSvc.Today(), 10) != 9 {
 		t.Fatalf("restored %+v", q)
 	}
 	if !reflect.DeepEqual(q.Items(), itemsBefore) {

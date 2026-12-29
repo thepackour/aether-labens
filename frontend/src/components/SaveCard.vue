@@ -61,7 +61,7 @@ function loadSaved() {
   <section class="card" role="dialog" :aria-label="title">
     <h2>{{ title }}</h2>
     <template v-if="conflict">
-      <p>그 진행도를 불러오면 지금 게스트로 모은 점수는 사라져요.</p>
+      <p>그 진행도를 불러오면 지금 게스트로 모은 결정과 원소는 사라져요.</p>
       <div class="row">
         <button class="primary" :disabled="busy" @click="loadSaved">불러오기</button>
         <button :disabled="busy" @click="conflict = null">취소</button>
