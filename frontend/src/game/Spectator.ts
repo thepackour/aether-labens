@@ -198,9 +198,7 @@ export class Spectator {
       store.removeChunk(cx, cy)
       scene.removeChunkView(cx, cy)
     }
-    for (const p of [...store.players.values()]) {
-      if (far(...store.chunkOf(p.x, p.y))) store.players.delete(p.id)
-    }
+    store.dropPlayersOutside()
     const loads: Promise<void>[] = []
     for (let cy = Math.max(0, my - 1); cy <= Math.min(world.heightChunks - 1, my + 1); cy++) {
       for (let cx = Math.max(0, mx - 1); cx <= Math.min(world.widthChunks - 1, mx + 1); cx++) {

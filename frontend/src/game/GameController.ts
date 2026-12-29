@@ -245,14 +245,7 @@ export class GameController {
     this.world = { ...this.world, ...e }
     this.updateHud({ world: this.world, expanded: e })
     if (!this.me) return
-    // 맞닿은 벽이 헐렸으니 받아 둔 청크를 새로 받는다. 화면 밖의 먼 청크는 버려서 다가갈 때 받게 한다.
-    const [mcx, mcy] = this.store.chunkOf(this.me.x, this.me.y)
-    for (const chunk of [...this.store.chunks.values()]) {
-      if (Math.abs(chunk.cx - mcx) > 1 || Math.abs(chunk.cy - mcy) > 1) {
-        this.store.removeChunk(chunk.cx, chunk.cy)
-        this.scene.removeChunkView(chunk.cx, chunk.cy)
-      }
-    }
+    // 맞닿은 벽이 헐렸으니 받아 둔 청크를 새로 받는다
     void this.ensureChunksAround(this.me, true)
   }
 
@@ -266,16 +259,27 @@ export class GameController {
     return data
   }
 
+  /** 서버가 변화를 알려 주는 3x3 청크 밖인지. backend realtime 의 relevant 와 맞춘다. */
+  private isFar(cx: number, cy: number, p: Point) {
+    const [mcx, mcy] = this.store.chunkOf(p.x, p.y)
+    return Math.abs(cx - mcx) > 1 || Math.abs(cy - mcy) > 1
+  }
+
+  /** 변화가 오지 않는 청크는 낡아 가므로 버리고, 다시 다가갈 때 새로 받는다. */
+  private dropFarChunks(p: Point) {
+    for (const { cx, cy } of [...this.store.chunks.values()]) {
+      if (!this.isFar(cx, cy, p)) continue
+      this.store.removeChunk(cx, cy)
+      this.scene.removeChunkView(cx, cy)
+    }
+  }
+
   /** 내 주변 3x3 청크를 받아 두고, 멀어진 청크는 버린다. */
   private async ensureChunksAround(p: Point, force = false) {
     if (!this.world) return
     const [mcx, mcy] = this.store.chunkOf(p.x, p.y)
-    for (const chunk of [...this.store.chunks.values()]) {
-      if (Math.abs(chunk.cx - mcx) > 2 || Math.abs(chunk.cy - mcy) > 2) {
-        this.store.removeChunk(chunk.cx, chunk.cy)
-        this.scene.removeChunkView(chunk.cx, chunk.cy)
-      }
-    }
+    this.dropFarChunks(p)
+    this.store.dropPlayersOutside(this.me?.id)
     const loads: Promise<void>[] = []
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -288,6 +292,7 @@ export class GameController {
         loads.push(
           this.fetchChunk(cx, cy)
             .then((data) => {
+              if (this.me && this.isFar(cx, cy, this.me)) return // 받는 사이에 멀어졌다
               this.store.putChunk(data)
               this.scene.renderChunkAndNeighbors(cx, cy)
             })
@@ -296,21 +301,10 @@ export class GameController {
       }
     }
     await Promise.allSettled(loads)
-    this.dropFarPlayers()
     this.scene.syncCrystals()
     this.scene.syncPlayers()
     if (this.me) this.scene.setGlowing(this.me.glowing) // 블록 색은 청크를 받아야 알 수 있다
     this.updateHud({})
-  }
-
-  private dropFarPlayers() {
-    if (!this.me) return
-    const [mcx, mcy] = this.store.chunkOf(this.me.x, this.me.y)
-    for (const p of [...this.store.players.values()]) {
-      if (p.id === this.me.id) continue
-      const [cx, cy] = this.store.chunkOf(p.x, p.y)
-      if (Math.abs(cx - mcx) > 2 || Math.abs(cy - mcy) > 2) this.store.players.delete(p.id)
-    }
   }
 
   private onEvent(type: string, id: number, data: unknown) {
@@ -537,7 +531,7 @@ export class GameController {
       ...this.hud,
       ...patch,
       me: patch.me ?? this.me ?? this.hud.me,
-      nearbyPlayers: this.store ? playersAround(this.store.players.values(), this.me?.id) : 0,
+      nearbyPlayers: this.store ? playersAround(this.store, this.me?.id) : 0,
     }
     this.onHud(this.hud)
   }

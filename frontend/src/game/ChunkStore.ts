@@ -4,9 +4,9 @@ import { decodeBase64 } from './cell'
 export const chunkKey = (cx: number, cy: number) => `${cx},${cy}`
 export const pointKey = (x: number, y: number) => `${x},${y}`
 
-/** 나를 뺀 플레이어 수. AI 도 센다. */
-export function playersAround(players: Iterable<PlayerInfo>, myId: string | undefined): number {
-  return [...players].filter((p) => p.id !== myId).length
+/** 받아 둔 청크에 있는, 나를 뺀 플레이어 수. AI 도 센다. */
+export function playersAround(store: ChunkStore, myId: string | undefined): number {
+  return [...store.players.values()].filter((p) => p.id !== myId && store.hasChunk(...store.chunkOf(p.x, p.y))).length
 }
 
 interface StoredChunk {
@@ -63,6 +63,16 @@ export class ChunkStore {
 
   removeChunk(cx: number, cy: number) {
     this.chunks.delete(chunkKey(cx, cy))
+  }
+
+  /**
+   * 받아 두지 않은 청크에 있는 플레이어를 지운다. 거기서 움직이거나 나가도 알림이 오지 않아 믿을 수 없는 자리다.
+   * 아직 있으면 청크를 받을 때 함께 온다.
+   */
+  dropPlayersOutside(myId?: string) {
+    for (const p of [...this.players.values()]) {
+      if (p.id !== myId && !this.hasChunk(...this.chunkOf(p.x, p.y))) this.players.delete(p.id)
+    }
   }
 
   /** 아직 받지 않은 칸이면 undefined. */
