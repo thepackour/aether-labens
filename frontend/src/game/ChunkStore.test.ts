@@ -11,6 +11,10 @@ function chunkData(cx: number, cy: number, fill: (i: number) => number, lastEven
   return { cx, cy, cells: btoa(binary), crystals: [{ x: cx * 32 + 3, y: cy * 32 + 4 }], players: [], lastEventId }
 }
 
+function addPlayer(store: ChunkStore, id: string, x: number, bot = false) {
+  store.players.set(id, { id, bot, name: id, colorIndex: 0, score: 0, element: 1, electrons: 0, look: DEFAULT_LOOK, x, y: 0 })
+}
+
 describe('cell', () => {
   it('상위 4비트는 종류, 하위 4비트는 값', () => {
     const cell = makeCell(CellType.CRACKED, 5)
@@ -52,29 +56,23 @@ describe('ChunkStore', () => {
     expect(store.hasCrystal(3, 4)).toBe(true)
   })
 
-  describe('플레이어', () => {
-    const add = (store: ChunkStore, id: string, x: number, bot = false) =>
-      store.players.set(id, { id, bot, name: id, colorIndex: 0, score: 0, element: 1, electrons: 0, look: DEFAULT_LOOK, x, y: 0 })
+  it('주변 인원에서 나만 빼고 AI 는 센다', () => {
+    const store = new ChunkStore(32)
+    store.putChunk(chunkData(0, 0, () => 0))
+    addPlayer(store, 'me', 1)
+    addPlayer(store, 'other', 2)
+    addPlayer(store, 'ai', 3, true)
+    addPlayer(store, 'far', 40) // 받아 두지 않은 청크
+    expect(playersAround(store, 'me')).toBe(2)
+  })
 
-    it('받아 두지 않은 청크의 플레이어는 나를 빼고 지운다', () => {
-      const store = new ChunkStore(32)
-      store.putChunk(chunkData(0, 0, () => 0))
-      add(store, 'me', 70)
-      add(store, 'near', 5)
-      add(store, 'gone', 40)
-      store.dropPlayersOutside('me')
-
-      expect([...store.players.keys()]).toEqual(['me', 'near'])
-    })
-
-    it('주변 인원에서 나와 먼 청크로 간 플레이어는 빼고 AI 는 센다', () => {
-      const store = new ChunkStore(32)
-      store.putChunk(chunkData(0, 0, () => 0))
-      add(store, 'me', 1)
-      add(store, 'other', 2)
-      add(store, 'ai', 3, true)
-      add(store, 'far', 40)
-      expect(playersAround(store, 'me')).toBe(2)
-    })
+  it('받아 두지 않은 청크의 플레이어는 나를 빼고 지운다', () => {
+    const store = new ChunkStore(32)
+    store.putChunk(chunkData(0, 0, () => 0))
+    addPlayer(store, 'me', 70)
+    addPlayer(store, 'near', 5)
+    addPlayer(store, 'gone', 40)
+    store.dropPlayersOutside('me')
+    expect([...store.players.keys()]).toEqual(['me', 'near'])
   })
 })
