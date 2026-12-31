@@ -1,5 +1,8 @@
 import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
 import { AtomView } from './AtomView'
+import { ClusterArt } from './ClusterArt'
+import { ClusterBurst } from './ClusterBurst'
+import { ringAlpha, RINGS } from './clusterShape'
 import { FlareView } from './FlareView'
 import { GlowTrail } from './GlowTrail'
 import { ParallaxView } from './ParallaxView'
@@ -60,12 +63,12 @@ interface ColorView {
 }
 
 interface GoalView {
-  glow: Graphics
-  phase: number
+  /** 바깥부터 차례로 울리는 윤곽 */
+  rings: Graphics[]
 }
 
-/** 색상 블록이 색 칸에 들어갔을 때 퍼지는 빛 */
-interface GoalBurst {
+/** 한 자리에서 퍼지는 빛 */
+interface Burst {
   g: Graphics
   start: number
 }
@@ -139,7 +142,9 @@ export class GameScene {
   private crystalViews = new Map<string, Graphics>()
   private playerViews = new Map<string, PlayerView>()
   private trails: Trail[] = []
-  private bursts: GoalBurst[] = []
+  private bursts: Burst[] = []
+  private clusterBursts: ClusterBurst[] = []
+  private art = new ClusterArt()
 
   private scale = 1
   private viewRadius = 10
@@ -198,6 +203,7 @@ export class GameScene {
       // 화면이 쓰던 텍스처라 화면을 먼저 지운 다음에 지운다
       this.stars.destroy()
       this.parallax.destroy()
+      this.art.destroy()
     }
     this.ready = false
   }
@@ -374,58 +380,35 @@ export class GameScene {
   private makeColor(parent: Container, x: number, y: number, colorIndex: number, scale: number): ColorView {
     const color = colorOf(Palette.blocks, colorIndex)
     const root = new Container()
-    root.pivot.set(TILE / 2)
     root.position.set((x + 0.5) * TILE, (y + 0.5) * TILE)
     root.scale.set(scale)
-    const glow = new Graphics().roundRect(-3, -3, TILE + 6, TILE + 6, 9).fill({ color, alpha: 0.35 })
+    const glow = new Graphics(this.art.halo(color))
     glow.blendMode = 'add'
-    const body = new Graphics()
-      .roundRect(3, 3, TILE - 6, TILE - 6, 6)
-      .fill({ color, alpha: 0.85 })
-      .roundRect(6, 6, TILE - 12, TILE - 12, 4)
-      .stroke({ width: 1.5, color: 0xffffff, alpha: 0.55 })
-    // 사방 화살표: 밀 수 있는 블록이라는 표시
-    const arrows = new Graphics()
-    const c = TILE / 2
-    arrows
-      .poly([c - 3, 9, c + 3, 9, c, 6]).poly([c - 3, TILE - 9, c + 3, TILE - 9, c, TILE - 6])
-      .poly([9, c - 3, 9, c + 3, 6, c]).poly([TILE - 9, c - 3, TILE - 9, c + 3, TILE - 6, c])
-      .fill({ color: 0xffffff, alpha: 0.9 })
-    root.addChild(glow, body, arrows)
+    root.addChild(glow, new Graphics(this.art.cluster(color)))
     parent.addChild(root)
-    return { root, glow, x, y, phase: Math.random() * Math.PI * 2 }
+    // 청크를 다시 그려도 흔들림이 이어지게 자리로 정한다
+    return { root, glow, x, y, phase: x * 1.7 + y * 2.3 }
   }
 
-  /** 색 칸: 같은 색 블록이 들어갈 빈 자리. 속을 비우고 모서리만 그려 블록과 구분한다. */
+  /** 색 칸: 클러스터가 들어갈 빈 자리. 같은 모양의 윤곽선만 크기를 달리해 겹친다. */
   private makeGoal(parent: Container, x: number, y: number, colorIndex: number): GoalView {
     const color = colorOf(Palette.blocks, colorIndex)
     const root = new Container()
-    root.position.set(x * TILE, y * TILE)
-    const glow = new Graphics().roundRect(3, 3, TILE - 6, TILE - 6, 6).fill({ color, alpha: 0.3 })
-    glow.blendMode = 'add'
-    const frame = new Graphics()
-    // 모서리 둥글기는 색상 블록(makeColor)과 맞춘다
-    const a = 4
-    const b = TILE - 4
-    const r = 6
-    const len = 9
-    frame
-      .moveTo(a, a + len).lineTo(a, a + r).arcTo(a, a, a + r, a, r).lineTo(a + len, a)
-      .moveTo(b - len, a).lineTo(b - r, a).arcTo(b, a, b, a + r, r).lineTo(b, a + len)
-      .moveTo(b, b - len).lineTo(b, b - r).arcTo(b, b, b - r, b, r).lineTo(b - len, b)
-      .moveTo(a + len, b).lineTo(a + r, b).arcTo(a, b, a, b - r, r).lineTo(a, b - len)
-      .stroke({ width: 2.5, color, alpha: 0.95, cap: 'round' })
-      .roundRect(TILE / 2 - 4, TILE / 2 - 4, 8, 8, 3)
-      .stroke({ width: 1.5, color, alpha: 0.7 })
-    root.addChild(glow, frame)
+    root.position.set((x + 0.5) * TILE, (y + 0.5) * TILE)
+    const rings = RINGS.map((_, i) => new Graphics(this.art.ring(i, color)))
+    root.addChild(...rings)
     parent.addChild(root)
-    return { glow, phase: Math.random() * Math.PI * 2 }
+    return { rings }
   }
 
-  /** 블록이 색 칸에 들어간 자리에서 그 색 빛이 한 번 퍼진다. */
-  playGoal(at: Point, colorIndex: number) {
+  /** 클러스터가 색 칸에 맞물려 깨지고 에테르 결정이 쏟아진다. crystals 를 모르면(다른 사람의 블록) 평균쯤으로 그린다. */
+  playGoal(at: Point, colorIndex: number, crystals = 12) {
     if (this.stalled) return
-    this.burst(at, colorOf(Palette.blocks, colorIndex))
+    const burst = new ClusterBurst(this.art, colorOf(Palette.blocks, colorIndex), crystals, this.time)
+    burst.root.position.set((at.x + 0.5) * TILE, (at.y + 0.5) * TILE)
+    burst.update(this.time)
+    this.trailLayer.addChild(burst.root)
+    this.clusterBursts.push(burst)
   }
 
   private burst(at: Point, color: number) {
@@ -742,9 +725,9 @@ export class GameScene {
     this.app.stage.addChildAt(backdrop.root, this.app.stage.getChildIndex(this.world))
   }
 
-  /** 막혀 있던 칸이 열린 자리에서 빛이 퍼진다. */
-  playOpen(at: Point) {
-    this.burst(at, 0xffffff)
+  /** 막혀 있던 칸이 열리거나 블록이 새로 놓인 자리에서 빛이 퍼진다. */
+  playOpen(at: Point, color = 0xffffff) {
+    this.burst(at, color)
   }
 
   // ---------------------------------------------------------------- 내부
@@ -797,7 +780,13 @@ export class GameScene {
     // 이동 빛
     this.trails = this.trails.filter((trail) => this.drawTrail(trail, t))
 
-    // 색 칸에 들어간 빛
+    this.clusterBursts = this.clusterBursts.filter((burst) => {
+      if (burst.update(t)) return true
+      burst.root.destroy({ children: true })
+      return false
+    })
+
+    // 열린 자리에서 퍼지는 빛
     this.bursts = this.bursts.filter(({ g, start }) => {
       const k = (t - start) / BURST_MS
       if (k >= 1) {
@@ -845,9 +834,12 @@ export class GameScene {
       }
       for (const c of view.colors) {
         c.glow.alpha = 0.55 + 0.45 * Math.sin(t * 0.004 + c.phase)
+        // 살짝 떠서 흔들린다: 움직일 수 있는 블록이라는 표시
+        c.root.y = (c.y + 0.5) * TILE + Math.sin(t * 0.0025 + c.phase) * 1.3
+        c.root.rotation = Math.sin(t * 0.0017 + c.phase) * 0.05
       }
       for (const c of view.goals) {
-        c.glow.alpha = 0.5 + 0.3 * Math.sin(t * 0.003 + c.phase)
+        c.rings.forEach((ring, i) => (ring.alpha = ringAlpha(i, t)))
       }
     }
     for (const g of this.crystalViews.values()) {
@@ -859,13 +851,19 @@ export class GameScene {
     this.drawThermal(t)
     this.drawAim(t)
 
-    // 선택한 색상 블록 테두리
+    // 선택한 색상 블록은 사방 화살표로 감싼다
     this.selection.clear()
     if (this.selected) {
-      const pulse = 0.5 + 0.5 * Math.sin(t * 0.01)
-      this.selection
-        .rect(this.selected.x * TILE - 1, this.selected.y * TILE - 1, TILE + 2, TILE + 2)
-        .stroke({ width: 2.5, color: 0xffffff, alpha: 0.5 + 0.5 * pulse })
+      const reach = 21 + 1.5 * (0.5 + 0.5 * Math.sin(t * 0.01))
+      this.selection.position.set((this.selected.x + 0.5) * TILE, (this.selected.y + 0.5) * TILE)
+      for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        const [tx, ty] = [dx * reach, dy * reach]
+        this.selection
+          .moveTo(tx - dx * 4 - dy * 4, ty - dy * 4 + dx * 4)
+          .lineTo(tx, ty)
+          .lineTo(tx - dx * 4 + dy * 4, ty - dy * 4 - dx * 4)
+      }
+      this.selection.stroke({ width: 2.4, color: 0xffffff, alpha: 0.95, cap: 'round', join: 'round' })
     }
   }
 
