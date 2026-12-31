@@ -183,9 +183,9 @@ export interface RankEntry {
 
 export interface RankingData {
   top: RankEntry[]
-  /** 내 줄. 아직 순위에 들지 않았으면 null */
-  me: RankEntry | null
-  /** 순위에 든 사람 수 */
+  /** 내 줄. top 밖이어도 온다 */
+  me: RankEntry
+  /** 모든 플레이어 수 */
   total: number
 }
 

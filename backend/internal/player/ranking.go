@@ -20,11 +20,11 @@ type RankEntry struct {
 	id string
 }
 
-// RankingResponse 의 Me 는 내 줄이다. 아직 순위에 들지 않았으면 nil 이다.
+// RankingResponse 의 Me 는 내 줄이다. Top 밖이어도 준다.
 type RankingResponse struct {
 	Top   []RankEntry `json:"top"`
 	Me    *RankEntry  `json:"me"`
-	Total int         `json:"total"` // 순위에 든 사람 수
+	Total int         `json:"total"` // 모든 플레이어 수
 }
 
 // Ranking 은 접속하지 않은 사람까지 모두 견준 순위다. 줄 세우기는 큐 밖에서 해서 이동 처리를 막지 않는다.
@@ -32,10 +32,6 @@ func (s *Service) Ranking(me *Player) (RankingResponse, error) {
 	var entries []RankEntry
 	err := s.Queue.Run(func() error {
 		for _, p := range s.Players.All() { // AI 플레이어는 여기에 없다
-			// 이름만 넣고 나간 게스트는 세지 않는다
-			if p.Element() == 1 && p.achievements.Earned == 0 {
-				continue
-			}
 			entries = append(entries, RankEntry{Name: p.Name, ColorIndex: p.ColorIndex,
 				Element: p.Element(), Earned: p.achievements.Earned, Mine: p == me, id: p.ID})
 		}

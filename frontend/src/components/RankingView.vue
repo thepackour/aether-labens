@@ -14,7 +14,7 @@ const error = ref<string | null>(null)
 /** 목록 밖에 있는 내 줄. 목록 아래에 따로 보여 준다. */
 const below = computed(() => {
   const d = data.value
-  return d?.me && !d.top.some((e) => e.mine) ? d.me : null
+  return d && !d.top.some((e) => e.mine) ? d.me : null
 })
 const rows = computed<RankEntry[]>(() => [...(data.value?.top ?? []), ...(below.value ? [below.value] : [])])
 const color = (e: RankEntry) => `#${colorOf(Palette.players, e.colorIndex).toString(16).padStart(6, '0')}`
@@ -34,7 +34,7 @@ onMounted(load)
   <ConsolePanel title="순위" @close="emit('close')">
     <template #balance>
       <span class="muted">내 순위</span>
-      <b>{{ data?.me?.rank ?? '-' }}</b>
+      <b>{{ data?.me.rank ?? '-' }}</b>
       <span v-if="data" class="muted">/ {{ data.total }}</span>
     </template>
 
@@ -51,7 +51,6 @@ onMounted(load)
       </li>
     </ol>
 
-    <p v-if="data && !data.me" class="rule">에테르 결정을 모으면 순위에 오릅니다.</p>
     <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
   </ConsolePanel>
 </template>
