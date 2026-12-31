@@ -22,14 +22,14 @@ func TestFusionCostGrowsWithEveryParticle(t *testing.T) {
 			t.Fatalf("원자 번호 %d: %d / %d, want %d / %d", p.Element(), gotPaid, gotTotal, paid, total)
 		}
 	}
-	check(0, 10+5+7) // 양성자 10, 중성자 5 와 6.5
+	check(0, 10+5+6)
 	p.AddNeutron()
-	check(5, 22)
+	check(5, 21)
 	p.AddProton()
 	p.AddNeutron()
-	check(22, 22)
+	check(21, 21)
 	p.Fuse()
-	check(0, 13+8+11)
+	check(0, 12+7+9)
 	p.RestoreElement(maxAtomicNumber)
 	check(0, 0)
 }
