@@ -18,7 +18,7 @@ const PRICES: Record<string, number> = {
 }
 
 /** 양성자와 중성자는 살 때마다 이만큼 곱해진다(백엔드 internal/player/atom.go) */
-const PARTICLE_GROWTH = 1.3
+const PARTICLE_GROWTH = 1.2
 const particlePrice = (id: string, bought: number) => Math.round(PRICES[id] * PARTICLE_GROWTH ** bought)
 
 /** 헬륨까지 필요한 양성자와 중성자 */

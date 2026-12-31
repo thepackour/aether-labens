@@ -6,7 +6,7 @@ import "math"
 const (
 	ProtonPrice    = 10
 	NeutronPrice   = 5
-	ParticleGrowth = 1.3
+	ParticleGrowth = 1.2
 )
 
 // neutrons 는 원자 번호 순서대로, 자연에 가장 많은 동위원소의 중성자 수다. 프론트의 game/atom.ts 와 값이 같아야 한다.

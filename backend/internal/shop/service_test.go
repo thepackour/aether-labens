@@ -312,7 +312,7 @@ func TestFusionUsesBoughtParticles(t *testing.T) {
 	expect(t, err, apperr.FusionNotReady) // 중성자가 하나 모자란다
 	must[Response](t)(f.svc.Buy(f.me, Neutron))
 	r = must[Response](t)(f.svc.Fuse(f.me))
-	if r.Me.Element != 2 || r.Me.Crystals != 978+5+10 || offer(r, Proton).Price != 13 || offer(r, Neutron).Price != 8 || offer(r, Proton).Owned != 0 || *offer(r, Electron).Max != 2 {
+	if r.Me.Element != 2 || r.Me.Crystals != 979+5+10 || offer(r, Proton).Price != 12 || offer(r, Neutron).Price != 7 || offer(r, Proton).Owned != 0 || *offer(r, Electron).Max != 2 {
 		t.Fatalf("got %+v", r)
 	}
 	if !slices.Contains(r.Me.NewAchievements, player.FusionID(2)) {
