@@ -1,5 +1,6 @@
 import type { Direction, MyPlayer, Point } from '../api/types'
 import { CellType, cellType, cellValue, makeCell, withBlock, withoutBlock } from '../game/cell'
+import { colorOf, Palette } from '../game/palette'
 import { ChunkStore, pointKey } from '../game/ChunkStore'
 import type { HudState } from '../game/GameController'
 import { GameScene } from '../game/GameScene'
@@ -278,7 +279,7 @@ export class TutorialGame {
     this.setCell(at, withoutBlock(this.store.getCell(at.x, at.y)!))
     this.setCell(home, withBlock(EMPTY, cellValue(cell)))
     this.select(null)
-    this.scene.playGoal(home, cellValue(cell))
+    this.scene.playOpen(home, colorOf(Palette.blocks, cellValue(cell)))
   }
 
   /** 색상 블록의 처음 자리. 플레이어가 거기 서 있으면 왼쪽 칸. */

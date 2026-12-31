@@ -467,7 +467,7 @@ export class GameController {
       this.setMe(result.me)
       if (result.yield) {
         this.select(null)
-        if (cell !== undefined) this.scene.playGoal(result.to, cellValue(cell))
+        if (cell !== undefined) this.scene.playGoal(result.to, cellValue(cell), result.yield)
         this.scene.syncPlayers()
         this.toast(`에테르 결정 +${result.yield}`)
         return
