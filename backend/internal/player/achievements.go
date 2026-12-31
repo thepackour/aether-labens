@@ -44,12 +44,12 @@ const (
 )
 
 // Reward 는 업적을 달성하면 한 번 받는 보상이다. 화면에 보이는 값은 프론트의 achievements/achievements.ts 와 맞춘다.
-type Reward struct{ Score, Crystals int }
+type Reward struct{ Crystals int }
 
 var (
-	tutorialReward  = Reward{Score: 5, Crystals: 5}
+	tutorialReward  = Reward{Crystals: 5}
 	elementReward   = Reward{Crystals: 10}
-	challengeReward = Reward{Score: 10, Crystals: 20}
+	challengeReward = Reward{Crystals: 20}
 )
 
 func rewardOf(id string) Reward {
@@ -75,6 +75,9 @@ type Achievements struct {
 	Unseen []string `json:"unseen,omitempty"`
 	// Collected 는 지금까지 맵에서 주운 재화 수다. 상점에서 써도 줄지 않는다.
 	Collected int `json:"collected,omitempty"`
+	// Earned 는 색 블록과 업적·이벤트 보상까지 더해 지금까지 얻은 재화 수다. 써도 줄지 않는다.
+	// 순위는 원소가 높은 순, 같으면 이 값이 큰 순이다.
+	Earned int `json:"earned,omitempty"`
 	// Energies 는 한 번이라도 얻은 에너지의 이름이다.
 	Energies []string `json:"energies,omitempty"`
 	// Rewarded 는 달성한 업적의 보상을 모두 받았는지다. 보상이 생기기 전에 저장된 기록만 false 다.
@@ -95,11 +98,12 @@ func (p *Player) RestoreAchievements(a Achievements) { p.achievements = a }
 
 // BackfillAchievements 는 업적이 생기기 전부터 있던 플레이어에게 지금 상태로 알 수 있는 업적을 준다.
 // 주운 재화는 기록이 없어서 지금 가진 만큼만 센다. 원소와 아이템을 불러온 다음에 부른다.
-func (p *Player) BackfillAchievements() {
+// score 는 점수가 있던 때 저장된 값이다.
+func (p *Player) BackfillAchievements(score int) {
 	p.achievements.Rewarded = true // 아래에서 달성시킬 때 보상도 준다
 	crystals := p.Crystals         // 보상으로 받는 재화는 주운 것이 아니다
 	// 업적이 생기기 전에는 색 블록을 색 칸에 넣어야만 점수가 올랐다
-	if p.score > 0 {
+	if score > 0 {
 		p.Unlock(FirstGoal)
 	}
 	for n := 2; n <= p.Element(); n++ {
@@ -132,6 +136,22 @@ func (p *Player) BackfillRewards() {
 	}
 	p.achievements.Rewarded = true
 	p.dirty = true
+}
+
+// BackfillEarned 는 누적 개수를 세기 전부터 있던 플레이어에게, 저장된 상태로 알 수 있는 만큼 채운다.
+// 다른 Backfill 이 준 보상도 들어가도록 불러오기의 맨 끝에 부른다.
+func (p *Player) BackfillEarned(counted bool) {
+	if counted {
+		return
+	}
+	known := p.achievements.Collected
+	for id := range p.achievements.Unlocked {
+		known += rewardOf(id).Crystals
+	}
+	if earned := max(known, p.Crystals); earned != p.achievements.Earned {
+		p.achievements.Earned = earned
+		p.dirty = true
+	}
 }
 
 // BackfillEnergies 는 얻은 에너지를 기록하기 전에 산 것 중, 저장된 상태로 알 수 있는 것을 더한다.
@@ -190,9 +210,7 @@ func (p *Player) Unlock(id string) {
 }
 
 func (p *Player) reward(id string) {
-	r := rewardOf(id)
-	p.AddScore(r.Score)
-	p.AddCrystals(r.Crystals)
+	p.EarnCrystals(rewardOf(id).Crystals)
 }
 
 // SeeAchievements 는 화면에 알린 업적을 알릴 목록에서 뺀다.
@@ -209,7 +227,7 @@ func (p *Player) CollectCrystals(n int) {
 	if n <= 0 {
 		return
 	}
-	p.AddCrystals(n)
+	p.EarnCrystals(n)
 	p.recordCollected(n)
 }
 

@@ -23,7 +23,6 @@ type Player struct {
 
 	position       atomic.Pointer[world.Point]
 	Crystals       int
-	score          int
 	ColorMovesUsed int
 	ColorMovesDate *time.Time // 날짜만 쓴다(게임 시간대 기준)
 	items          Items
@@ -59,9 +58,9 @@ func NewBot(name string, colorIndex, element int) *Player {
 }
 
 // Restore 는 DB 에서 불러올 때 쓴다. 저장할 변경으로 치지 않는다.
-func Restore(id, tokenHash, name string, colorIndex int, pos world.Point, crystals, score, used int, date *time.Time) *Player {
+func Restore(id, tokenHash, name string, colorIndex int, pos world.Point, crystals, used int, date *time.Time) *Player {
 	p := &Player{ID: id, TokenHash: tokenHash, Name: name, ColorIndex: colorIndex,
-		Crystals: crystals, score: score, ColorMovesUsed: used, ColorMovesDate: date}
+		Crystals: crystals, ColorMovesUsed: used, ColorMovesDate: date}
 	p.position.Store(&pos)
 	return p
 }
@@ -76,16 +75,15 @@ func (p *Player) MoveTo(pos world.Point) {
 	}
 }
 
-// Score 는 다음 원소로 핵융합하는 데 필요한 점수다. 색상 블록을 같은 색 칸에 넣거나 업적을 달성하면 오른다.
-func (p *Player) Score() int { return p.score }
-
-func (p *Player) AddScore(n int) {
-	if n != 0 {
-		p.score += n
-		p.dirty = true
+// EarnCrystals 는 새로 얻은 재화를 주고 순위에 쓰는 누적 개수에도 더한다.
+func (p *Player) EarnCrystals(n int) {
+	if n > 0 {
+		p.AddCrystals(n)
+		p.achievements.Earned += n
 	}
 }
 
+// AddCrystals 는 가진 재화만 바꾼다. 상점에서 쓰거나, 베팅처럼 플레이어끼리 주고받을 때 쓴다.
 func (p *Player) AddCrystals(n int) {
 	if n != 0 {
 		p.Crystals += n

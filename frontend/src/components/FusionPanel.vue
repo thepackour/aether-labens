@@ -12,8 +12,6 @@ const next = computed(() => (now.value.number < MAX_ATOMIC_NUMBER ? atomOf(now.v
 const needs = computed(() => {
   const offer = (id: string) => props.shop.offers.find((o) => o.id === id)
   return [
-    // 점수는 핵융합해도 줄지 않아 필요한 만큼을 넘을 수 있다. 총점을 알 수 있게 그대로 보여 준다
-    { name: '점수', have: props.shop.me.score, need: now.value.next ?? 0 },
     // 최대 보유 개수가 곧 다음 핵융합에 필요한 개수다
     { name: '양성자', have: offer('proton')?.owned ?? 0, need: offer('proton')?.max ?? 0 },
     { name: '중성자', have: offer('neutron')?.owned ?? 0, need: offer('neutron')?.max ?? 0 },

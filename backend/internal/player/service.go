@@ -25,7 +25,6 @@ type Response struct {
 	ColorIndex int    `json:"colorIndex"`
 	X          int    `json:"x"`
 	Y          int    `json:"y"`
-	Score      int    `json:"score"`
 	Element    int    `json:"element"` // 원자 번호
 	Electrons  int    `json:"electrons"`
 	Look       Look   `json:"look"`
@@ -39,7 +38,6 @@ type MyResponse struct {
 	ColorIndex     int     `json:"colorIndex"`
 	X              int     `json:"x"`
 	Y              int     `json:"y"`
-	Score          int     `json:"score"`
 	Element        int     `json:"element"`
 	Crystals       int     `json:"crystals"`
 	ColorMovesLeft int     `json:"colorMovesLeft"`
@@ -56,12 +54,15 @@ type MyResponse struct {
 	ThermalMs int64 `json:"thermalMs"`
 	// NewAchievements 는 달성했지만 아직 화면에 알리지 않은 업적이다(달성한 순서).
 	NewAchievements []string `json:"newAchievements"`
-	Token           *string  `json:"token"`
+	// FusionCost 는 다음 핵융합에 드는 입자의 값, FusionPaid 는 그중 이미 산 입자의 값이다.
+	FusionCost int     `json:"fusionCost"`
+	FusionPaid int     `json:"fusionPaid"`
+	Token      *string `json:"token"`
 }
 
 func ToResponse(p *Player) Response {
 	pos := p.Position()
-	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(), Element: p.Element(),
+	return Response{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Element: p.Element(),
 		Electrons: p.Electrons(), Look: p.Look(), Bot: p.Bot}
 }
 
@@ -277,13 +278,14 @@ func (s *Service) ToMyResponse(p *Player, token *string) MyResponse {
 	if unseen == nil {
 		unseen = []string{}
 	}
-	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Score: p.Score(), Element: p.Element(),
+	fusionPaid, fusionCost := p.FusionCost()
+	return MyResponse{ID: p.ID, Name: p.Name, ColorIndex: p.ColorIndex, X: pos.X, Y: pos.Y, Element: p.Element(),
 		Crystals: p.Crystals, ColorMovesLeft: p.ColorMovesLeft(s.Today(), s.DailyMoves),
 		ColorMovesMax: p.ColorMovesLimit(s.DailyMoves), Electrons: items.Electrons, Look: items.Look, ViewRadius: p.ViewRadius(s.ViewRadius),
 		Energy: items.Energy, Glowing: items.Glowing, XRayLeft: p.XRayLeft(s.Today()),
-		NewAchievements: unseen,
-		ThermalMs:       p.ThermalLeft(time.Now()).Milliseconds(),
-		GoogleLinked:    p.GoogleSub != "", Token: token}
+		NewAchievements: unseen, FusionCost: fusionCost, FusionPaid: fusionPaid,
+		ThermalMs:    p.ThermalLeft(time.Now()).Milliseconds(),
+		GoogleLinked: p.GoogleSub != "", Token: token}
 }
 
 // canStand 는 플레이어가 서 있을 수 있는 칸인지다. 색 칸 위에도 설 수 있다.

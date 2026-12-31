@@ -15,9 +15,9 @@ var (
 	PlayerNotFound        = Code{"PLAYER_NOT_FOUND", http.StatusNotFound, "플레이어를 찾을 수 없습니다."}
 	PlayerOffline         = Code{"PLAYER_OFFLINE", http.StatusConflict, "접속 중인 플레이어만 움직일 수 있습니다. 스트림에 먼저 연결하세요."}
 	ChunkNotFound         = Code{"CHUNK_NOT_FOUND", http.StatusNotFound, "청크를 찾을 수 없습니다."}
-	NotAColorBlock        = Code{"NOT_A_COLOR_BLOCK", http.StatusBadRequest, "색상 블록이 아닙니다."}
-	BlockOutOfView        = Code{"BLOCK_OUT_OF_VIEW", http.StatusBadRequest, "카메라 안에 보이는 색상 블록만 움직일 수 있습니다."}
-	DailyLimitReached     = Code{"DAILY_LIMIT_REACHED", http.StatusTooManyRequests, "오늘 색상 블록 이동 횟수를 모두 썼습니다."}
+	NotAColorBlock        = Code{"NOT_A_COLOR_BLOCK", http.StatusBadRequest, "에테르 클러스터가 아닙니다."}
+	BlockOutOfView        = Code{"BLOCK_OUT_OF_VIEW", http.StatusBadRequest, "카메라 안에 보이는 에테르 클러스터만 움직일 수 있습니다."}
+	DailyLimitReached     = Code{"DAILY_LIMIT_REACHED", http.StatusTooManyRequests, "오늘 에테르 클러스터 이동 횟수를 모두 썼습니다."}
 	InvalidGoogleToken    = Code{"INVALID_GOOGLE_TOKEN", http.StatusBadRequest, "구글 로그인을 확인하지 못했어요. 다시 시도해 주세요."}
 	GoogleAccountNotFound = Code{"GOOGLE_ACCOUNT_NOT_FOUND", http.StatusNotFound, "이 구글 계정에 저장된 진행도가 없어요."}
 	GoogleAccountInUse    = Code{"GOOGLE_ACCOUNT_IN_USE", http.StatusConflict, "이 구글 계정에는 이미 다른 진행도가 저장돼 있어요."}
@@ -29,10 +29,10 @@ var (
 	AlreadyFunded         = Code{"ALREADY_FUNDED", http.StatusConflict, "이번 확장에는 이미 보탰어요. 맵이 넓어지면 다시 살 수 있어요."}
 	GoogleRequired        = Code{"GOOGLE_REQUIRED", http.StatusForbidden, "구글 계정을 연결하면 살 수 있어요."}
 	FusionParticleLimit   = Code{"FUSION_PARTICLE_LIMIT", http.StatusConflict, "다음 핵융합에 필요한 만큼 모두 가졌어요."}
-	FusionNotReady        = Code{"FUSION_NOT_READY", http.StatusConflict, "핵융합에 필요한 점수나 입자가 모자라요."}
+	FusionNotReady        = Code{"FUSION_NOT_READY", http.StatusConflict, "핵융합에 필요한 입자가 모자라요."}
 	EnergyNotOwned        = Code{"ENERGY_NOT_OWNED", http.StatusConflict, "가진 에너지가 없어요."}
 	MovesAlreadyFull      = Code{"MOVES_ALREADY_FULL", http.StatusConflict, "블록 이동 횟수가 이미 가득해요."}
-	NoBlockNearby         = Code{"NO_BLOCK_NEARBY", http.StatusConflict, "주변에 색 블록이 없어요."}
+	NoBlockNearby         = Code{"NO_BLOCK_NEARBY", http.StatusConflict, "주변에 에테르 클러스터가 없어요."}
 	XRayLimit             = Code{"XRAY_LIMIT", http.StatusTooManyRequests, "X선 에너지는 하루에 2번만 쓸 수 있어요."}
 	TargetOutOfView       = Code{"TARGET_OUT_OF_VIEW", http.StatusBadRequest, "너무 멀어요. 더 가까운 칸을 골라 주세요."}
 	TargetBlocked         = Code{"TARGET_BLOCKED", http.StatusConflict, "막힌 칸이에요. 빈칸을 골라 주세요."}

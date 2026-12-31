@@ -2,26 +2,24 @@ package player
 
 import "math"
 
-// 점수 경계와 중성자 수. 프론트의 game/atom.ts 와 값이 같아야 한다.
+// 입자의 첫 가격과, 살 때마다 곱해지는 값이다. 튜토리얼의 가격(프론트의 tutorial/shop.ts)도 여기에 맞춘다.
 const (
-	firstUpgrade  = 5   // 헬륨 핵융합에 필요한 점수
-	upgradeGrowth = 1.3 // 그다음부터 이만큼씩 곱해진다
+	ProtonPrice    = 10
+	NeutronPrice   = 5
+	ParticleGrowth = 1.3
 )
 
-// neutrons 는 원자 번호 순서대로, 자연에 가장 많은 동위원소의 중성자 수다.
+// neutrons 는 원자 번호 순서대로, 자연에 가장 많은 동위원소의 중성자 수다. 프론트의 game/atom.ts 와 값이 같아야 한다.
 var neutrons = [...]int{0, 2, 4, 5, 6, 6, 7, 8, 10, 10, 12, 12, 14, 14, 16, 16, 18, 22, 20, 20}
 
 const maxAtomicNumber = len(neutrons)
 
-// ScoreFor 는 원자 번호 n 이 되는 데 필요한 점수다.
-func ScoreFor(n int) int {
-	if n <= 1 {
-		return 0
-	}
-	return int(math.Round(firstUpgrade * math.Pow(upgradeGrowth, float64(n-2))))
+// GrownPrice 는 살 때마다 growth 배가 되는 상품을 이미 bought 개 샀을 때의 가격이다.
+func GrownPrice(first int, growth float64, bought int) int {
+	return int(math.Round(float64(first) * math.Pow(growth, float64(bought))))
 }
 
-// legacyElement 는 핵융합이 생기기 전 규칙(5점부터 두 배씩, 점수만으로 업그레이드)에서의 원자 번호다.
+// legacyElement 는 점수가 있던 때의 첫 규칙(5점부터 두 배씩, 점수만으로 업그레이드)에서의 원자 번호다.
 func legacyElement(score int) int {
 	n := 1
 	for need := 5; n < maxAtomicNumber && score >= need; need *= 2 {
@@ -32,13 +30,13 @@ func legacyElement(score int) int {
 
 // Recipe 는 다음 원소가 되는 핵융합의 조건이다. 양성자와 중성자는 모자란 만큼 상점에서 사서 채운다.
 type Recipe struct {
-	Score, Protons, Neutrons int
+	Protons, Neutrons int
 }
 
 // recipeFor 는 원자 번호 z 에서 z+1 이 되는 조건이다.
 func recipeFor(z int) Recipe {
 	// 칼륨처럼 중성자가 앞 원소보다 적은 원소는 양성자만 있으면 된다
-	return Recipe{Score: ScoreFor(z + 1), Protons: 1, Neutrons: max(0, neutrons[z]-neutrons[z-1])}
+	return Recipe{Protons: 1, Neutrons: max(0, neutrons[z]-neutrons[z-1])}
 }
 
 // NextFusion 은 마지막 원소면 false 다.
@@ -57,8 +55,8 @@ func (p *Player) Element() int { return max(1, p.element) }
 func (p *Player) RestoreElement(n int) { p.element = n }
 
 // BackfillElement 는 점수만으로 업그레이드되던 때 저장된 플레이어의 원소를 그대로 이어 준다.
-func (p *Player) BackfillElement() {
-	p.element = legacyElement(p.score)
+func (p *Player) BackfillElement(score int) {
+	p.element = legacyElement(score)
 	p.dirty = true
 }
 
@@ -82,6 +80,23 @@ func (p *Player) NeutronsBought() int {
 	return n
 }
 
+// FusionCost 는 다음 핵융합에 드는 입자의 값(total)과, 그중 이미 산 입자의 값(paid)이다. 마지막 원소면 둘 다 0 이다.
+func (p *Player) FusionCost() (paid, total int) {
+	r, _ := p.NextFusion()
+	add := func(first, held, before, need int) {
+		for i := range need {
+			price := GrownPrice(first, ParticleGrowth, before+i)
+			total += price
+			if i < held {
+				paid += price
+			}
+		}
+	}
+	add(ProtonPrice, p.Protons(), p.ProtonsBought()-p.Protons(), r.Protons)
+	add(NeutronPrice, p.Neutrons(), p.NeutronsBought()-p.Neutrons(), r.Neutrons)
+	return paid, total
+}
+
 func (p *Player) AddProton() {
 	p.items.Protons++
 	p.dirty = true
@@ -92,10 +107,10 @@ func (p *Player) AddNeutron() {
 	p.dirty = true
 }
 
-// Fuse 는 조건을 채웠으면 입자를 써서 다음 원소가 된다. 점수는 줄지 않는다.
+// Fuse 는 필요한 입자가 다 있으면 써서 다음 원소가 된다.
 func (p *Player) Fuse() bool {
 	r, ok := p.NextFusion()
-	if !ok || p.score < r.Score || p.items.Protons < r.Protons || p.items.Neutrons < r.Neutrons {
+	if !ok || p.items.Protons < r.Protons || p.items.Neutrons < r.Neutrons {
 		return false
 	}
 	p.items.Protons -= r.Protons

@@ -10,30 +10,33 @@ import (
 )
 
 const (
-	// PointsPerGoal 은 색상 블록 하나를 같은 색 칸에 넣었을 때 얻는 점수다.
-	PointsPerGoal = 1
-	// PointsPerGlowingGoal 은 자외선 에너지로 빛나는 블록을 넣었을 때의 점수다.
-	PointsPerGlowingGoal = 2
+	// 색상 블록(에테르 클러스터)을 같은 색 칸에 넣으면 재화가 MinYield~MaxYield 개 나온다. 어느 개수든 확률이 같다.
+	MinYield = 8
+	MaxYield = 16
+	// GlowingYield 는 자외선 에너지로 빛나는 블록에서 재화가 몇 배로 나오는지다.
+	GlowingYield = 5
 	// cellsPerGoal 칸마다 색 칸을 하나씩 둔다. 색상 블록과 같은 밀도다.
 	cellsPerGoal = 90
 )
 
-// score 는 블록을 색 칸에 넣고 얻은 점수도 돌려준다. 둘 다 사라지고, 같은 색의 블록과 칸이 맵의 다른 곳에 새로 생긴다.
+// harvest 는 블록을 색 칸에 넣고 얻은 재화 수도 돌려준다. AI 플레이어는 재화를 받지 않는다. 둘 다 사라지고, 같은 색의 블록과 칸이 맵의 다른 곳에 새로 생긴다.
 // 다른 플레이어가 자외선으로 빛나게 해 둔 블록이었다면 그 플레이어에게 에너지를 돌려준다.
-func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]CellChange, int, int64) {
-	points := PointsPerGoal
+func (s *Service) harvest(p *player.Player, from, goal world.Point, color int) ([]CellChange, int, int64) {
+	yield := MinYield + rand.IntN(MaxYield-MinYield+1)
 	for _, other := range s.Players.All() {
 		if !other.TakeGlow(from) {
 			continue
 		}
 		if other == p {
-			points = PointsPerGlowingGoal
+			yield *= GlowingYield
 		} else {
 			other.AddEnergy(player.UltravioletEnergy, 1)
 		}
 	}
-	if !p.Bot {
-		p.AddScore(points)
+	if p.Bot {
+		yield = 0
+	} else {
+		p.EarnCrystals(yield)
 		p.RecordGoal(time.Now())
 	}
 
@@ -57,9 +60,8 @@ func (s *Service) score(p *player.Player, from, goal world.Point, color int) ([]
 		By    string      `json:"by"`
 		At    world.Point `json:"at"`
 		Color int         `json:"color"`
-		Score int         `json:"score"` // 넣은 플레이어의 새 점수
-	}{p.ID, goal, color, p.Score()}, goal, p.Position())
-	return changed, points, e.ID
+	}{p.ID, goal, color}, goal, p.Position())
+	return changed, yield, e.ID
 }
 
 // EnsureGoals 는 맵에 색 칸이 모자라면 채운다. 색 칸이 없던 때 저장된 맵도 서버가 켜질 때 이걸로 채워진다.

@@ -4,26 +4,32 @@ import { atomOf } from '../game/atom'
 import { ITEMS } from '../shop/items'
 
 /** 가격은 백엔드 internal/shop/catalog.go 의 첫 가격과 맞춘다 */
-const PRICES: Record<string, { price: number; step: number }> = {
-  proton: { price: 10, step: 2 },
-  neutron: { price: 5, step: 1 },
-  electron: { price: 30, step: 0 },
-  radio: { price: 100, step: 0 },
-  microwave: { price: 90, step: 0 },
-  infrared: { price: 25, step: 0 },
-  visible: { price: 8, step: 0 },
-  ultraviolet: { price: 30, step: 0 },
-  xray: { price: 80, step: 0 },
-  gamma: { price: 50, step: 0 },
+const PRICES: Record<string, number> = {
+  proton: 10,
+  neutron: 5,
+  electron: 30,
+  radio: 100,
+  microwave: 90,
+  infrared: 25,
+  visible: 8,
+  ultraviolet: 45,
+  xray: 80,
+  gamma: 50,
 }
+
+/** 양성자와 중성자는 살 때마다 이만큼 곱해진다(백엔드 internal/player/atom.go) */
+const PARTICLE_GROWTH = 1.3
+const particlePrice = (id: string, bought: number) => Math.round(PRICES[id] * PARTICLE_GROWTH ** bought)
 
 /** 헬륨까지 필요한 양성자와 중성자 */
 export const NEEDED = { proton: 1, neutron: atomOf(2).neutrons - atomOf(1).neutrons } as const
 export const DARK_ENERGY_PRICE = 20
+/** 클러스터에서 나오는 결정 수. 본 게임(8~16개)의 가운데 값이다 */
+export const CLUSTER_YIELD = 12
 
 /** 헬륨까지 필요한 입자를 다 사는 값 */
 export const FUSION_COST = Object.entries(NEEDED).reduce((sum, [id, count]) => {
-  for (let i = 0; i < count; i++) sum += PRICES[id].price + PRICES[id].step * i
+  for (let i = 0; i < count; i++) sum += particlePrice(id, i)
   return sum
 }, 0)
 
@@ -57,7 +63,7 @@ export class TutorialShop implements ShopApi {
         const particle = id === 'proton' || id === 'neutron'
         const owned = particle ? this.owned[id] : 0
         const max = particle ? NEEDED[id] : id === 'electron' ? me.element : null
-        return { id, price: PRICES[id].price + PRICES[id].step * owned, owned, max, onSale: true }
+        return { id, price: particlePrice(id, owned), owned, max, onSale: true }
       }),
       // 나 말고 두 사람이 이미 보탠 모금함
       expansion: {
@@ -83,7 +89,7 @@ export class TutorialShop implements ShopApi {
     }
     const id = this.missing.find((m) => m === item)
     if (!id) throw new ApiError(400, 'TUTORIAL', '튜토리얼에서는 살 수 없습니다.')
-    this.pay(PRICES[id].price + PRICES[id].step * this.owned[id])
+    this.pay(particlePrice(id, this.owned[id]))
     this.owned[id]++
     return this.shop()
   }

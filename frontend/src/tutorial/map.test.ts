@@ -5,7 +5,7 @@ import { ChunkStore, pointKey } from '../game/ChunkStore'
 import { slidePlayer, STEP } from '../game/slide'
 import { canReachGoal } from './blockPath'
 import { CHUNK_SIZE, parseMap, TUTORIAL_MAP } from './map'
-import { DARK_ENERGY_PRICE, FUSION_COST } from './shop'
+import { CLUSTER_YIELD, DARK_ENERGY_PRICE, FUSION_COST } from './shop'
 
 const DIRECTIONS = Object.keys(STEP) as Direction[]
 const map = parseMap(TUTORIAL_MAP)
@@ -51,9 +51,9 @@ describe('튜토리얼 맵', () => {
     expect(cracked.some((c) => hits.has(pointKey(c.x, c.y)))).toBe(true)
   })
 
-  it('첫 구역의 결정으로 핵융합에 필요한 입자를 모두 살 수 있다', () => {
+  it('첫 구역의 결정과 클러스터에서 나온 결정으로 핵융합에 필요한 입자를 모두 살 수 있다', () => {
     const { passed } = explore(load([]), map.start)
-    expect(find(/\./).filter((c) => passed.has(pointKey(c.x, c.y))).length).toBeGreaterThanOrEqual(FUSION_COST)
+    expect(find(/\./).filter((c) => passed.has(pointKey(c.x, c.y))).length + CLUSTER_YIELD).toBeGreaterThanOrEqual(FUSION_COST)
   })
 
   it('색상 블록을 같은 색 칸에 넣을 수 있다', () => {

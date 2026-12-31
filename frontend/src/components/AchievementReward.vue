@@ -6,7 +6,6 @@ defineProps<{ reward: AchievementReward }>()
 
 <template>
   <span class="reward">
-    <span v-if="reward.score">점수 +{{ reward.score }}</span>
     <span v-if="reward.crystals" class="crystals">
       <span class="diamond" role="img" aria-label="에테르 결정" />+{{ reward.crystals }}
     </span>

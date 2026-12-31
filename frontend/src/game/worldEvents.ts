@@ -55,11 +55,6 @@ export function applyWorldEvent(store: ChunkStore, scene: GameScene, type: strin
     case 'block-scored': {
       const e = data as BlockScoredEvent
       scene.playGoal(e.at, e.color)
-      const player = store.players.get(e.by)
-      if (player) {
-        store.players.set(e.by, { ...player, score: e.score })
-        scene.syncPlayers()
-      }
       break
     }
   }

@@ -2,8 +2,6 @@
 package shop
 
 import (
-	"math"
-
 	"github.com/thepackour/aether-labens/backend/internal/player"
 )
 
@@ -26,21 +24,19 @@ type product struct {
 	price int
 	// growth 가 1 보다 크면 살 때마다 가격이 그만큼 곱해진다
 	growth float64
-	// step 은 살 때마다 더해지는 가격이다
-	step int
 	// onSale 이 false 면 진열만 하고 팔지 않는다
 	onSale bool
 }
 
 var catalog = []product{
-	{id: Proton, price: 10, step: 2, onSale: true},
-	{id: Neutron, price: 5, step: 1, onSale: true},
+	{id: Proton, price: player.ProtonPrice, growth: player.ParticleGrowth, onSale: true},
+	{id: Neutron, price: player.NeutronPrice, growth: player.ParticleGrowth, onSale: true},
 	{id: Electron, price: 30, growth: 1.5, onSale: true},
 	{id: Radio, price: 100, onSale: true},
 	{id: Microwave, price: 90, onSale: true},
 	{id: Infrared, price: 25, onSale: true},
 	{id: Visible, price: 8, onSale: true},
-	{id: Ultraviolet, price: 30, onSale: true},
+	{id: Ultraviolet, price: 45, onSale: true},
 	{id: XRay, price: 80, onSale: true},
 	{id: Gamma, price: 50, growth: 1.5, onSale: true},
 }
@@ -57,7 +53,7 @@ func find(id string) (product, bool) {
 // priceAt 은 이미 bought 개를 샀을 때의 가격이다.
 func (p product) priceAt(bought int) int {
 	if p.growth <= 1 {
-		return p.price + p.step*bought
+		return p.price
 	}
-	return int(math.Round(float64(p.price) * math.Pow(p.growth, float64(bought))))
+	return player.GrownPrice(p.price, p.growth, bought)
 }

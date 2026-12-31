@@ -1,5 +1,4 @@
 import type { Direction, MyPlayer, Point } from '../api/types'
-import { atomOf } from '../game/atom'
 import { CellType, cellType, cellValue, makeCell, withBlock, withoutBlock } from '../game/cell'
 import { ChunkStore, pointKey } from '../game/ChunkStore'
 import type { HudState } from '../game/GameController'
@@ -11,7 +10,7 @@ import { canReachGoal } from './blockPath'
 import { FluxLines } from './FluxLines'
 import { exitEase } from './exitEase'
 import { CHUNK_SIZE, EXIT_CELLS, parseMap, TUTORIAL_MAP } from './map'
-import { DARK_ENERGY_PRICE, FUSION_COST, TutorialShop } from './shop'
+import { CLUSTER_YIELD, DARK_ENERGY_PRICE, FUSION_COST, TutorialShop } from './shop'
 import { NOTHING_DONE, type Progress } from './steps'
 
 const VIEW_RADIUS = 10
@@ -56,11 +55,12 @@ export class TutorialGame {
       name: player?.name ?? '',
       colorIndex: player?.colorIndex ?? 0,
       ...this.map.start,
-      score: 0,
       element: 1,
       electrons: 0,
       look: DEFAULT_LOOK,
       crystals: 0,
+      fusionCost: FUSION_COST,
+      fusionPaid: 0,
       colorMovesLeft: DAILY_MOVES,
       colorMovesMax: DAILY_MOVES,
       viewRadius: VIEW_RADIUS,
@@ -260,10 +260,10 @@ export class TutorialGame {
       this.setCell(at, EMPTY)
       this.select(null)
       this.scene.playGoal(at, cellValue(cell))
-      // 핵융합을 바로 배울 수 있게 필요한 점수를 한 번에 준다. 입자를 살 결정도 모자라지 않게 한다
-      const score = atomOf(this.me.element).next!
-      this.toast(`점수 +${score - this.me.score}`)
-      this.setMe({ ...this.me, score, crystals: Math.max(this.me.crystals, FUSION_COST) })
+      // 핵융합을 바로 배울 수 있게 입자를 살 결정이 모자라지 않을 만큼 준다
+      const gained = Math.max(CLUSTER_YIELD, FUSION_COST - this.me.crystals)
+      this.toast(`에테르 결정 +${gained}`)
+      this.setMe({ ...this.me, crystals: this.me.crystals + gained })
       this.later(SCORE_PAUSE_MS, () => this.done('scored'))
       return
     }

@@ -30,8 +30,6 @@ export interface PlayerInfo {
   colorIndex: number
   x: number
   y: number
-  /** 다음 핵융합에 필요한 점수 */
-  score: number
   /** 지금 원소의 원자 번호 */
   element: number
   /** 상점에서 산 전자 수 */
@@ -43,6 +41,10 @@ export interface PlayerInfo {
 
 export interface MyPlayer extends PlayerInfo {
   crystals: number
+  /** 다음 핵융합에 드는 입자의 값(에테르 결정). 마지막 원소면 0 */
+  fusionCost: number
+  /** 그중 이미 산 입자의 값 */
+  fusionPaid: number
   colorMovesLeft: number
   /** 하루 최대 횟수. 감마선 에너지로 늘어난다. */
   colorMovesMax: number
@@ -95,8 +97,8 @@ export interface MoveResult {
   to: Point
   collected: Point[]
   changedCells: CellChange[]
-  /** 이번 이동으로 얻은 점수 */
-  scored: number
+  /** 에테르 클러스터를 색 칸에 넣어 나온 에테르 결정 수. 넣지 않았으면 0 */
+  yield: number
   /** 이벤트 목표 칸에 멈춘 뒤 옮겨진 칸 */
   warp: Point | null
   me: MyPlayer
@@ -107,7 +109,6 @@ export interface PlayerMovedEvent {
   id: string
   name: string
   colorIndex: number
-  score: number
   element: number
   electrons: number
   look: Look
@@ -251,6 +252,4 @@ export interface BlockScoredEvent {
   by: string
   at: Point
   color: number
-  /** 넣은 플레이어의 새 점수 */
-  score: number
 }

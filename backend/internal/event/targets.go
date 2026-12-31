@@ -110,7 +110,7 @@ func (s *Service) awayFromTarget() *world.Point {
 // reward 는 참가자에게 에테르 결정을 준다. 맵에서 주운 것이 아니라 수집 업적에는 세지 않는다.
 func (s *Service) reward(x *Entry, n int) {
 	if p, ok := s.Players.ByID(x.ID); ok {
-		p.AddCrystals(n)
+		p.EarnCrystals(n)
 		x.Reward += n
 	}
 }

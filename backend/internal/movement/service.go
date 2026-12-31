@@ -20,8 +20,8 @@ type MoveResponse struct {
 	To           world.Point       `json:"to"`
 	Collected    []world.Point     `json:"collected"`
 	ChangedCells []CellChange      `json:"changedCells"`
-	Warp         *world.Point      `json:"warp"`   // 멈춘 뒤 이벤트 때문에 옮겨졌으면 그 칸
-	Scored       int               `json:"scored"` // 이번 이동으로 얻은 점수
+	Warp         *world.Point      `json:"warp"`  // 멈춘 뒤 이벤트 때문에 옮겨졌으면 그 칸
+	Yield        int               `json:"yield"` // 색상 블록을 색 칸에 넣어 나온 재화 수. 넣지 않았으면 0
 	Me           player.MyResponse `json:"me"`
 	EventID      int64             `json:"eventId"`
 }
@@ -92,7 +92,6 @@ func (s *Service) publishMove(p *player.Player, from, to world.Point, collected 
 		ID         string        `json:"id"`
 		Name       string        `json:"name"`
 		ColorIndex int           `json:"colorIndex"`
-		Score      int           `json:"score"`
 		Element    int           `json:"element"`
 		Electrons  int           `json:"electrons"`
 		Look       player.Look   `json:"look"`
@@ -100,7 +99,7 @@ func (s *Service) publishMove(p *player.Player, from, to world.Point, collected 
 		From       world.Point   `json:"from"`
 		To         world.Point   `json:"to"`
 		Collected  []world.Point `json:"collected"`
-	}{p.ID, p.Name, p.ColorIndex, p.Score(), p.Element(), p.Electrons(), p.Look(), p.Bot, from, to, collected}, points...)
+	}{p.ID, p.Name, p.ColorIndex, p.Element(), p.Electrons(), p.Look(), p.Bot, from, to, collected}, points...)
 }
 
 // MoveBlock 은 정사각형 화면에서 블록을 민다.
@@ -141,9 +140,9 @@ func (s *Service) MoveBlockOnScreen(p *player.Player, block world.Point, d Direc
 		s.Events.CountBlockMove(p)
 
 		if r.Scored {
-			changed, points, eventID := s.score(p, block, r.End, cell.Value())
+			changed, yield, eventID := s.harvest(p, block, r.End, cell.Value())
 			out = MoveResponse{From: block, To: r.End, Collected: []world.Point{}, ChangedCells: changed,
-				Scored: points, Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: eventID}
+				Yield: yield, Me: s.PlayerSvc.ToMyResponse(p, nil), EventID: eventID}
 			return nil
 		}
 

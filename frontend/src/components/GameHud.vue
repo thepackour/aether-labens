@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { atomOf } from '../game/atom'
+import { atomOf, fusionProgress } from '../game/atom'
 import type { HudState } from '../game/GameController'
 
 /** guide: 튜토리얼에서는 배우는 것만 남기고, 상점 버튼도 배울 때만 보여 준다 */
 const props = defineProps<{ state: HudState; canSave: boolean; guide?: { shop: boolean } }>()
 defineEmits<{ leave: []; save: []; shop: []; customize: []; achievements: []; fusion: [] }>()
 
-const score = computed(() => props.state.me?.score ?? 0)
 const atom = computed(() => atomOf(props.state.me?.element ?? 1))
 const progress = computed(() => {
-  const { from, next } = atom.value
-  return next === null ? 100 : Math.min(1, (score.value - from) / (next - from)) * 100
+  const me = props.state.me
+  return me ? fusionProgress(me) * 100 : 0
 })
-/** 점수를 다 모아서 양성자와 중성자만 있으면 핵융합할 수 있다 */
-const canFuse = computed(() => atom.value.next !== null && score.value >= atom.value.next)
+/** 남은 입자를 모두 살 수 있어서 바로 핵융합할 수 있다 */
+const canFuse = computed(() => !!props.state.me?.fusionCost && progress.value >= 100)
 
 const now = ref(performance.now())
 let clock: number | undefined
@@ -54,7 +53,7 @@ const connectionLabel = computed(
         <span class="diamond" role="img" aria-label="에테르 결정" />
         <b>{{ state.me?.crystals ?? 0 }}</b>
       </div>
-      <div class="item" title="오늘 남은 색상 블록 이동 횟수">
+      <div class="item" title="오늘 남은 에테르 클러스터 이동 횟수">
         <span class="block">블록 이동</span>
         <b>{{ state.me?.colorMovesLeft ?? '-' }}</b>
         <span class="muted">/ {{ state.me?.colorMovesMax ?? '-' }}</span>
@@ -79,7 +78,7 @@ const connectionLabel = computed(
       <span v-if="state.me" class="muted">({{ state.me.x }}, {{ state.me.y }})</span>
       <span v-if="thermalSeconds" class="thermal">열화상 {{ thermalSeconds }}초</span>
       <span v-if="state.aiming">순간이동할 빈칸을 누르세요 · Esc 로 취소</span>
-      <span v-if="state.selectedBlock">색상 블록 선택됨: 방향을 누르면 블록이 미끄러져요 · Esc 로 취소</span>
+      <span v-if="state.selectedBlock">에테르 클러스터 선택됨: 방향을 누르면 미끄러져요 · Esc 로 취소</span>
     </div>
     <transition name="fade">
       <div v-if="state.message" class="toast">{{ state.message }}</div>

@@ -63,7 +63,7 @@ func TestSlidesToWallAndCollectsCrystals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.To != pt(44, 40) || len(r.Collected) != 1 || r.Collected[0] != pt(42, 40) || f.me.Crystals != 1 || r.Me.Score != 0 {
+	if r.To != pt(44, 40) || len(r.Collected) != 1 || r.Collected[0] != pt(42, 40) || f.me.Crystals != 1 {
 		t.Fatalf("got %+v", r)
 	}
 	if _, ok := f.repo.OnlineAt(pt(44, 40)); !ok {
@@ -199,7 +199,7 @@ func countCells(w *world.World, want world.Cell) int {
 	return n
 }
 
-func TestBlockIntoSameColorGoalScores(t *testing.T) {
+func TestBlockIntoSameColorGoalYieldsCrystals(t *testing.T) {
 	f := newFixture(t)
 	block, goal := world.NewCell(world.Color, 3), world.NewCell(world.Goal, 3)
 	f.w.Set(pt(42, 42), block)
@@ -208,8 +208,8 @@ func TestBlockIntoSameColorGoalScores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 점수 1 에 첫 업적 "시작"의 보상(점수 5, 재화 5)이 더해진다
-	if r.To != pt(42, 45) || r.Scored != 1 || r.Me.Score != 1+5 || r.Me.Crystals != 5 || r.Me.ColorMovesLeft != 1 {
+	// 클러스터에서 나온 재화에 첫 업적 "시작"의 보상 5개가 더해진다. 다른 업적의 수집 개수에는 세지 않는다
+	if r.To != pt(42, 45) || r.Yield < MinYield || r.Yield > MaxYield || r.Me.Crystals != r.Yield+5 || f.me.Achievements().Earned != r.Yield+5 || f.me.Achievements().Collected != 0 || r.Me.ColorMovesLeft != 1 {
 		t.Fatalf("got %+v", r)
 	}
 	// 둘 다 사라지고 같은 색으로 다른 곳에 하나씩 새로 생긴다
@@ -230,7 +230,7 @@ func TestBlockPassesOtherColorGoal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.To != pt(42, 46) || r.Scored != 1 || f.w.Get(pt(42, 44)) != world.NewCell(world.Goal, 2) {
+	if r.To != pt(42, 46) || r.Yield == 0 || f.w.Get(pt(42, 44)) != world.NewCell(world.Goal, 2) {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -247,15 +247,15 @@ func TestBlockRestsOnOtherColorGoalAndLeavesItBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	on := f.w.Get(pt(42, 45))
-	if r.To != pt(42, 45) || r.Scored != 0 || on.Type() != world.Color || on.Value() != 3 || on.WithoutBlock() != goal {
+	if r.To != pt(42, 45) || r.Yield != 0 || on.Type() != world.Color || on.Value() != 3 || on.WithoutBlock() != goal {
 		t.Fatalf("got %+v, cell %#x", r, on)
 	}
-	// 떠나면 밑에 있던 색 칸이 다시 드러난다. 점수를 내며 떠나도 마찬가지다
+	// 떠나면 밑에 있던 색 칸이 다시 드러난다. 색 칸에 들어가며 떠나도 마찬가지다
 	r, err = f.svc.MoveBlock(f.me, pt(42, 45), right)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Scored != 1 || f.w.Get(pt(42, 45)) != goal {
+	if r.Yield == 0 || f.w.Get(pt(42, 45)) != goal {
 		t.Fatalf("got %+v, cell %#x", r, f.w.Get(pt(42, 45)))
 	}
 }
@@ -265,7 +265,7 @@ func TestPlayerPassesAndRestsOnGoal(t *testing.T) {
 	f.w.Set(pt(42, 40), world.NewCell(world.Goal, 0))
 	f.w.Set(pt(44, 40), world.NewCell(world.Goal, 1))
 	f.w.Set(pt(45, 40), world.NewCell(world.Wall, 0))
-	if r, _ := f.svc.MovePlayer(f.me, right); r.To != pt(44, 40) || r.Me.Score != 0 {
+	if r, _ := f.svc.MovePlayer(f.me, right); r.To != pt(44, 40) {
 		t.Fatalf("got %+v", r)
 	}
 	// 색 칸 위에서 나갔다 들어와도 그 자리에 그대로 있다
