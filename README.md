@@ -79,7 +79,7 @@
 색상 블록은 **에테르 클러스터**입니다. 같은 색 칸에 넣을 때마다 에테르 결정이 8~16개 중 같은 확률로 나옵니다(`backend/internal/movement/goal.go`).
 
 - 화면 왼쪽 위의 막대는 다음 핵융합에 드는 입자 값 가운데 얼마를 모았는지입니다. 이미 산 입자의 값도 셉니다. 가득 차면 옆에 "핵융합" 버튼이 나옵니다.
-- **순위**는 원소가 높은 순, 같으면 지금까지 얻은 결정이 많은 순입니다. 얻은 결정은 상점에서 써도 줄지 않고, 베팅으로 주고받은 것은 세지 않습니다(`Achievements.Earned`). 순위를 보여 주는 화면은 아직 없습니다.
+- **순위**는 원소가 높은 순, 같으면 지금까지 얻은 결정이 많은 순입니다. 얻은 결정은 상점에서 써도 줄지 않고, 베팅으로 주고받은 것은 세지 않습니다(`Achievements.Earned`). 둘 다 같으면 같은 순위입니다. 게임 화면 위의 "순위" 버튼으로 상위 100명과 내 순위를 봅니다. 접속하지 않은 사람도 들어가고, 결정을 하나도 얻지 않은 수소는 모두 공동 꼴등입니다. AI 플레이어는 빠집니다(`backend/internal/player/ranking.go`).
 
 원소와 핵융합 조건은 `backend/internal/player/atom.go`, `frontend/src/game/atom.ts` 에 있습니다.
 
@@ -351,6 +351,7 @@ backend/
 | POST | `/api/items/use` | `{ "item", "target"? }` 에너지 쓰기. `target` 은 X선으로 갈 칸 |
 | GET | `/api/achievements` | 달성한 업적과 달성한 때, 지금까지 주운 결정 수 |
 | POST | `/api/achievements/seen` | `{ "ids" }` 화면에 알린 업적 기록. 아직 알리지 않은 업적은 내 정보의 `newAchievements` 로 준다 |
+| GET | `/api/ranking` | 상위 100명, 내 순위, 모든 플레이어 수 |
 | GET | `/api/spectate` | 시작 화면 배경에 필요한 것 한 번에: 맵 크기, 카메라가 출발할 칸, 그 주변 3x3 청크, 구역 이벤트, 마지막 이벤트 ID |
 | GET | `/api/featured` | 시작 화면 배경의 카메라가 근처를 돌 플레이어(접속 중인 사람 가운데 가장 최근에 움직인 사람, 사람이 없으면 AI, 아무도 없으면 `null`) |
 | GET | `/api/stream/watch?cx=&cy=` | 로그인 없이 그 청크 주변을 구경하는 SSE. 이벤트는 `/api/stream` 과 같고, 구경꾼은 맵에 나타나지 않음 |
@@ -495,6 +496,7 @@ CD 는 `~/sublumen/aether-labens` 에 compose 파일을 올리고 `docker-compos
 - [x] 외형 꾸미기
 - [x] 구역 이벤트 (재화 다수 생성, 최적 경로 찾기, 일일 횟수 베팅, 협동)
 - [x] 업적
+- [x] 플레이어 순위
 - [x] 맵을 돌아다니는 AI 플레이어
 - [ ] 학교 대항전
 - [ ] Capacitor로 앱 출시

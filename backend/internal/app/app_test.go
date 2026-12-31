@@ -134,6 +134,12 @@ func TestAPI(t *testing.T) {
 	if _, body := call(t, "GET", srv.URL+"/api/players/me", token, ""); !reflect.DeepEqual(body["newAchievements"], []any{"first-goal", "quantum-leap"}) {
 		t.Fatalf("new achievements %v", body["newAchievements"])
 	}
+	// 업적 보상 5+20개로 순위에 오른다. 결정을 얻지 않은 사람은 꼴등이다
+	call(t, "POST", srv.URL+"/api/players", "", `{"name":"구경꾼"}`)
+	if status, body := call(t, "GET", srv.URL+"/api/ranking", token, ""); status != 200 || body["total"] != 2.0 ||
+		body["me"].(map[string]any)["rank"] != 1.0 || body["me"].(map[string]any)["earned"].(float64) < 25 {
+		t.Fatalf("ranking %d %v", status, body)
+	}
 	if status, body := call(t, "POST", srv.URL+"/api/achievements/seen", token, `{"ids":["first-goal"]}`); status != 200 {
 		t.Fatalf("seen %d %v", status, body)
 	}

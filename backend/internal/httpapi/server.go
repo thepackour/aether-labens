@@ -68,6 +68,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/look", s.authed(s.restyle))
 	mux.HandleFunc("GET /api/achievements", s.authed(s.achievements))
 	mux.HandleFunc("POST /api/achievements/seen", s.authed(s.seeAchievements))
+	mux.HandleFunc("GET /api/ranking", s.authed(s.ranking))
 	mux.HandleFunc("GET /api/stream", s.stream)
 	mux.HandleFunc("GET /api/spectate", s.spectate)
 	mux.HandleFunc("GET /api/featured", s.featured)

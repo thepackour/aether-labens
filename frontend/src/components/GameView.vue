@@ -14,6 +14,7 @@ import EnergyPicker from './EnergyPicker.vue'
 import EventPanel from './EventPanel.vue'
 import ExpansionNotice from './ExpansionNotice.vue'
 import GameHud from './GameHud.vue'
+import RankingView from './RankingView.vue'
 import SaveCard, { type SaveReason } from './SaveCard.vue'
 import ShopView from './ShopView.vue'
 
@@ -58,7 +59,7 @@ function closeSaveCard() {
 }
 
 /** 게임을 덮고 있는 화면 */
-const panel = ref<'shop' | 'customize' | 'achievements' | null>(null)
+const panel = ref<'shop' | 'customize' | 'achievements' | 'ranking' | null>(null)
 watch(panel, (p) => {
   controller?.setPaused(p !== null)
   notifier.setPaused(p !== null)
@@ -140,6 +141,7 @@ onBeforeUnmount(() => {
       @fusion="openShop('particle')"
       @customize="panel = 'customize'"
       @achievements="panel = 'achievements'"
+      @ranking="panel = 'ranking'"
     />
     <Transition name="slide">
       <EventPanel v-if="hud.me && hud.zoneEvent" :key="hud.zoneEvent.id" :event="hud.zoneEvent" :me="hud.me" @bet="(moves, crystals) => controller?.bet(moves, crystals)" />
@@ -194,6 +196,7 @@ onBeforeUnmount(() => {
         @applied="(me) => controller?.applyPurchase(me)"
       />
       <AchievementsView v-else-if="panel === 'achievements'" @close="panel = null" />
+      <RankingView v-else-if="panel === 'ranking'" @close="panel = null" />
     </Transition>
     <div v-if="failed" class="failed">{{ failed }}</div>
   </div>
