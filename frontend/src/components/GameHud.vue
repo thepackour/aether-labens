@@ -5,7 +5,7 @@ import type { HudState } from '../game/GameController'
 
 /** guide: 튜토리얼에서는 배우는 것만 남기고, 상점 버튼도 배울 때만 보여 준다 */
 const props = defineProps<{ state: HudState; canSave: boolean; guide?: { shop: boolean } }>()
-defineEmits<{ leave: []; save: []; shop: []; customize: []; achievements: []; fusion: [] }>()
+defineEmits<{ leave: []; save: []; shop: []; customize: []; achievements: []; ranking: []; fusion: [] }>()
 
 const atom = computed(() => atomOf(props.state.me?.element ?? 1))
 const progress = computed(() => {
@@ -68,6 +68,7 @@ const connectionLabel = computed(
         <button v-if="state.me" class="shop" @click="$emit('shop')">상점</button>
         <button v-if="state.me" class="customize" @click="$emit('customize')">꾸미기</button>
         <button v-if="state.me" class="achievements" @click="$emit('achievements')">업적</button>
+        <button v-if="state.me" class="ranking" @click="$emit('ranking')">순위</button>
         <button v-if="canSave && state.me && !state.me.googleLinked" class="save" @click="$emit('save')">
           진행도 저장
         </button>
@@ -179,6 +180,9 @@ button:focus-visible {
 }
 .achievements {
   color: #ffd84f;
+}
+.ranking {
+  color: #ff9ad5;
 }
 .thermal {
   color: #ffd05a;

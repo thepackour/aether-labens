@@ -170,6 +170,25 @@ export interface AchievementData {
   energies: number
 }
 
+export interface RankEntry {
+  /** 원소와 모은 결정이 모두 같으면 순위도 같다 */
+  rank: number
+  name: string
+  colorIndex: number
+  element: number
+  /** 지금까지 모은 에테르 결정. 상점에서 써도 줄지 않는다. */
+  earned: number
+  mine: boolean
+}
+
+export interface RankingData {
+  top: RankEntry[]
+  /** 내 줄. 아직 순위에 들지 않았으면 null */
+  me: RankEntry | null
+  /** 순위에 든 사람 수 */
+  total: number
+}
+
 export interface UseResult {
   me: MyPlayer
   from: Point

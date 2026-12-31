@@ -1,4 +1,4 @@
-import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, PlayerInfo, Point, ShopData, SpectateData, UseResult, WorldInfo, ZoneEventState } from './types'
+import type { AchievementData, ChunkData, Direction, Look, MoveResult, MyPlayer, PlayerInfo, Point, RankingData, ShopData, SpectateData, UseResult, WorldInfo, ZoneEventState } from './types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const TOKEN_KEY = 'aether-labens.token'
@@ -85,6 +85,8 @@ export const api = {
   achievements: () => request<AchievementData>('GET', '/api/achievements'),
   /** 화면에 알린 업적을 기록해, 다시 접속해도 또 알리지 않게 한다. */
   seeAchievements: (ids: string[]) => request<unknown>('POST', '/api/achievements/seen', { ids }),
+  /** 접속하지 않은 사람까지 모두 견준 순위 */
+  ranking: () => request<RankingData>('GET', '/api/ranking'),
   /** target 은 X선으로 갈 칸, aspect 는 화면의 가로/세로 비율 */
   useItem: (item: string, target: Point | undefined, aspect: number) =>
     request<UseResult>('POST', '/api/items/use', { item, target, aspect }),
